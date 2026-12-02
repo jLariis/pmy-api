@@ -19,11 +19,13 @@ import { ImportFilesModule } from 'src/import-files/import-files.module';
 import { ImportJobsController } from './import-jobs.controller';
 import { ImportJobsService } from './import-jobs.service';
 import { ImportJobsWorker } from './import-jobs.worker';
+import { PackageCorrectionController } from './package-correction/package-correction.controller';
+import { PackageCorrectionService } from './package-correction/package-correction.service';
 
 @Module({
-  controllers: [ShipmentsController, ImportJobsController],
+  controllers: [ShipmentsController, ImportJobsController, PackageCorrectionController],
   imports: [TypeOrmModule.forFeature([Shipment, ShipmentStatus, Subsidiary, Income, Charge, ChargeShipment, Consolidated, ForPickUp, PackageDispatch, Unloading, ImportJob]), TrackingModule, DocumentsModule, HolidaysModule, ImportFilesModule],
-  providers: [ShipmentsService, FedexService, DhlService, SubsidiariesService, ConsolidatedService, MailService, ImportJobsService, ImportJobsWorker],
+  providers: [ShipmentsService, FedexService, DhlService, SubsidiariesService, ConsolidatedService, MailService, ImportJobsService, ImportJobsWorker, PackageCorrectionService],
   exports: [ShipmentsService],
 })
 export class ShipmentsModule { }
