@@ -58,6 +58,7 @@ import { DocumentsModule } from './documents/documents.module';
 import { TrackingSyncModule } from './tracking-sync/tracking-sync.module';
 import { ImportFilesModule } from './import-files/import-files.module';
 import { ApprovalsModule } from './approvals/approvals.module';
+import { PackageDeletionModule } from './package-deletion/package-deletion.module';
 import { ConsolidadorModule } from './consolidador/consolidador.module';
 import { InboxModule } from './inbox/inbox.module';
 import { OpsAlertsModule } from './ops-alerts/ops-alerts.module';
@@ -141,6 +142,7 @@ import { DailyTasksModule } from './daily-tasks/daily-tasks.module';
     TrackingSyncModule,
     ImportFilesModule,
     ApprovalsModule,
+    PackageDeletionModule,
     ConsolidadorModule,
     InboxModule,
     OpsAlertsModule,
