@@ -1,4 +1,11 @@
-import { dayOnlyUtc, planChangeDate, planChangeSubsidiary, planDelete } from './consolidated-actions.plan';
+import {
+  dayOnlyUtc,
+  planChangeDate,
+  planChangeSubsidiary,
+  planDelete,
+  scopeFamilyToConsolidated,
+  siblingsWarning,
+} from './consolidated-actions.plan';
 import { ConsolidatedFamily, FieldChange, SubsidiaryTariff } from './consolidated-actions.types';
 
 const tariff = (over: Partial<SubsidiaryTariff> = {}): SubsidiaryTariff => ({
@@ -50,6 +57,76 @@ describe('planDelete', () => {
 
   it('avisa si hay guías que ya salieron a ruta', () => {
     expect(planDelete(family({ withRoute: 3 })).warnings.join(' ')).toContain('3');
+  });
+});
+
+describe('scopeFamilyToConsolidated (borrar por id)', () => {
+  const day = new Date('2026-12-01T00:00:00Z');
+  // Mismo número con 2 filas: M (master con guías) y F (F2 con su carga).
+  const twoRows = (): ConsolidatedFamily => ({
+    consNumber: '305834290335',
+    subsidiaryId: 'OBR',
+    consolidated: [
+      { id: 'M', consNumber: '305834290335', subsidiaryId: 'OBR', date: day },
+      { id: 'F', consNumber: '305834290335', subsidiaryId: 'OBR', date: day },
+    ],
+    shipments: [
+      { id: 'S1', trackingNumber: 'T1', subsidiaryId: 'OBR', consolidatedId: 'M', status: 'en_ruta', routed: true },
+      { id: 'S2', trackingNumber: 'T2', subsidiaryId: 'OBR', consolidatedId: 'M' },
+      { id: 'S3', trackingNumber: 'T3', subsidiaryId: 'OBR', consolidatedId: 'F' },
+    ],
+    chargeShipments: [{ id: 'CS1', trackingNumber: 'T9', subsidiaryId: 'OBR', consolidatedId: 'F', chargeId: 'CH1' }],
+    charges: [{ id: 'CH1', subsidiaryId: 'OBR', chargeDate: day, isHalfTon: false }],
+    incomes: [
+      { id: 'I1', trackingNumber: 'T1', subsidiaryId: 'OBR', sourceType: 'shipment', shipmentId: 'S1', chargeId: null, cost: 64, originalCost: null, date: day, shipmentType: 'fedex', secondAbordApplied: null, chargeNotChargedSameDay: false, consolidatedId: 'M' },
+      { id: 'I3', trackingNumber: 'T3', subsidiaryId: 'OBR', sourceType: 'shipment', shipmentId: 'S3', chargeId: null, cost: 64, originalCost: null, date: day, shipmentType: 'fedex', secondAbordApplied: null, chargeNotChargedSameDay: false, consolidatedId: 'F' },
+      { id: 'I9', trackingNumber: null, subsidiaryId: 'OBR', sourceType: 'charge', shipmentId: null, chargeId: 'CH1', cost: 3000, originalCost: null, date: day, shipmentType: null, secondAbordApplied: false, chargeNotChargedSameDay: false },
+    ],
+    devolutions: [],
+    enRuta: 1,
+    withRoute: 1,
+  });
+
+  it('borrar M deja intacto F (su carga, guías e ingresos)', () => {
+    const { family: f, siblings } = scopeFamilyToConsolidated(twoRows(), 'M');
+    const p = planDelete(f);
+    const touched = new Set(p.changes.map((c) => c.entityId));
+    expect([...touched].sort()).toEqual(['I1', 'M', 'S1', 'S2']);
+    expect(f.enRuta).toBe(1);
+    expect(f.withRoute).toBe(1);
+    expect(siblings).toEqual([{ id: 'F', shipments: 1, chargeShipments: 1 }]);
+    expect(siblingsWarning('305834290335', siblings)[0]).toContain('otro consolidado activo');
+  });
+
+  it('un solo aviso aunque haya varios consolidados con el mismo número', () => {
+    const w = siblingsWarning('DHL-20261202', [
+      { id: 'A', shipments: 3, chargeShipments: 0 },
+      { id: 'B', shipments: 49, chargeShipments: 1 },
+    ]);
+    expect(w).toEqual(['Hay 2 consolidados activos más con el número DHL-20261202 (52 guía(s), 1 carga(s)) que NO se eliminan; solo se borra este.']);
+  });
+
+  it('borrar F se lleva su carga y el ingreso de la carga, no las guías de M', () => {
+    const { family: f } = scopeFamilyToConsolidated(twoRows(), 'F');
+    const touched = new Set(planDelete(f).changes.map((c) => c.entityId));
+    expect([...touched].sort()).toEqual(['CH1', 'CS1', 'F', 'I3', 'I9', 'S3']);
+    expect(f.enRuta).toBe(0);
+  });
+
+  it('no da de baja una carga que también usan guías de otro consolidado activo', () => {
+    const fam = twoRows();
+    fam.chargeShipments.push({ id: 'CS2', trackingNumber: 'T8', subsidiaryId: 'OBR', consolidatedId: 'M', chargeId: 'CH1' });
+    const { family: f } = scopeFamilyToConsolidated(fam, 'F');
+    expect(f.charges).toEqual([]);
+    expect(f.incomes.map((i) => i.id)).toEqual(['I3']);
+  });
+
+  it('si es el único activo con ese número, borra toda la familia (limpia restos)', () => {
+    const fam = twoRows();
+    fam.consolidated = fam.consolidated.filter((c) => c.id === 'M');
+    const { family: f, siblings } = scopeFamilyToConsolidated(fam, 'M');
+    expect(f).toBe(fam);
+    expect(siblings).toEqual([]);
   });
 });
 

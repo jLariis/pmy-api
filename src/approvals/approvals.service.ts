@@ -450,6 +450,12 @@ export class ApprovalsService {
     return { requests, changes };
   }
 
+  /** Solo superadmin: filas `consolidated` con el mismo número y sucursal, con sus ids. */
+  consolidatedFamily(targetId: string, actor: ApprovalActor) {
+    if (!isSuperRole(actor.role)) throw new ForbiddenException('Solo superadmin puede ver los datos técnicos.');
+    return this.consolidatedActions.familyRows(targetId);
+  }
+
   typeOptions(targetId: string) {
     return this.consolidatedActions.typeOptions(targetId);
   }

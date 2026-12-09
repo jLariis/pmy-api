@@ -43,13 +43,13 @@ export class ConsolidatedFamilyLoader {
 
     const shipRows: any[] = consIds.length
       ? await q.query(
-          'SELECT id, trackingNumber, subsidiaryId, shipmentType, active, status FROM shipment WHERE consolidatedId IN (?)',
+          'SELECT id, trackingNumber, subsidiaryId, shipmentType, active, status, consolidatedId FROM shipment WHERE consolidatedId IN (?)',
           [consIds],
         )
       : [];
     const csRows: any[] = consIds.length
       ? await q.query(
-          'SELECT id, trackingNumber, subsidiaryId, chargeId, active, status FROM charge_shipment WHERE consolidatedId IN (?)',
+          'SELECT id, trackingNumber, subsidiaryId, chargeId, active, status, consolidatedId FROM charge_shipment WHERE consolidatedId IN (?)',
           [consIds],
         )
       : [];
@@ -80,16 +80,26 @@ export class ConsolidatedFamilyLoader {
 
     const activeShip = shipRows.filter((r) => bool(r.active));
     const activeCs = csRows.filter((r) => bool(r.active));
-    const routed: any[] =
+    const routedRows: any[] =
       activeShip.length || activeCs.length
         ? await q.query(
-            `SELECT COUNT(DISTINCT COALESCE(shipmentId, chargeShipmentId)) n FROM package_dispatch_history
+            `SELECT DISTINCT COALESCE(shipmentId, chargeShipmentId) pid FROM package_dispatch_history
               WHERE ${[activeShip.length ? 'shipmentId IN (?)' : null, activeCs.length ? 'chargeShipmentId IN (?)' : null]
                 .filter(Boolean)
                 .join(' OR ')}`,
             [...(activeShip.length ? [activeShip.map((r) => r.id)] : []), ...(activeCs.length ? [activeCs.map((r) => r.id)] : [])],
           )
-        : [{ n: 0 }];
+        : [];
+    const routedIds = new Set<string>(routedRows.map((r) => r.pid));
+    const shipConsolidated = new Map<string, string | null>(shipRows.map((r) => [r.id, r.consolidatedId ?? null]));
+    const pkg = (r: any) => ({
+      id: r.id,
+      trackingNumber: r.trackingNumber,
+      subsidiaryId: r.subsidiaryId,
+      consolidatedId: r.consolidatedId ?? null,
+      status: r.status ?? null,
+      routed: routedIds.has(r.id),
+    });
 
     return {
       consNumber,
@@ -97,8 +107,8 @@ export class ConsolidatedFamilyLoader {
       consolidated: consRows
         .filter((r) => bool(r.active))
         .map((r) => ({ id: r.id, consNumber: r.consNumber, subsidiaryId: r.subsidiaryId, date: new Date(r.date) })),
-      shipments: activeShip.map((r) => ({ id: r.id, trackingNumber: r.trackingNumber, subsidiaryId: r.subsidiaryId, shipmentType: r.shipmentType })),
-      chargeShipments: activeCs.map((r) => ({ id: r.id, trackingNumber: r.trackingNumber, subsidiaryId: r.subsidiaryId })),
+      shipments: activeShip.map((r) => ({ ...pkg(r), shipmentType: r.shipmentType })),
+      chargeShipments: activeCs.map((r) => ({ ...pkg(r), chargeId: r.chargeId ?? null })),
       charges: chargeRows
         .filter((r) => bool(r.active))
         .map((r) => ({ id: r.id, subsidiaryId: r.subsidiaryId, chargeDate: new Date(r.chargeDate), isHalfTon: bool(r.isHalfTon) })),
@@ -115,11 +125,43 @@ export class ConsolidatedFamilyLoader {
         shipmentType: r.shipmentType ?? null,
         secondAbordApplied: boolOrNull(r.secondAbordApplied),
         chargeNotChargedSameDay: bool(r.chargeNotChargedSameDay),
+        consolidatedId: r.shipmentId ? shipConsolidated.get(r.shipmentId) ?? null : null,
       })),
       devolutions: devRows.map((r) => ({ id: r.id, trackingNumber: r.trackingNumber, subsidiaryId: r.subsidiaryId ?? null })),
       enRuta: [...activeShip, ...activeCs].filter((r) => String(r.status).toLowerCase() === 'en_ruta').length,
-      withRoute: num(routed[0]?.n),
+      withRoute: routedIds.size,
     };
+  }
+
+  /**
+   * Filas `consolidated` con el mismo número y sucursal que `targetId` (activas o no), con cuántas
+   * guías y guías de carga ACTIVAS cuelgan de cada una. Para "Datos técnicos" (superadmin).
+   */
+  async familyRows(targetId: string, manager?: EntityManager) {
+    const q = this.m(manager);
+    const [target] = await q.query('SELECT id, consNumber, subsidiaryId FROM consolidated WHERE id = ?', [targetId]);
+    if (!target) throw new NotFoundException('Consolidado no encontrado.');
+    const rows: any[] = await q.query(
+      `SELECT c.id, c.consNumber, c.type, c.carrier, c.date, c.active, c.createdAt,
+              (SELECT COUNT(*) FROM shipment s WHERE s.consolidatedId = c.id AND s.active = 1) AS shipments,
+              (SELECT COUNT(*) FROM charge_shipment cs WHERE cs.consolidatedId = c.id AND cs.active = 1) AS chargeShipments
+         FROM consolidated c
+        WHERE c.subsidiaryId = ? AND TRIM(UPPER(c.consNumber)) = ?
+        ORDER BY c.createdAt`,
+      [target.subsidiaryId, norm(target.consNumber)],
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      consNumber: String(r.consNumber ?? '').trim(),
+      type: r.type ?? null,
+      carrier: r.carrier ?? null,
+      date: r.date,
+      createdAt: r.createdAt,
+      active: bool(r.active),
+      shipments: num(r.shipments),
+      chargeShipments: num(r.chargeShipments),
+      isTarget: r.id === targetId,
+    }));
   }
 
   /** ¿La familia tiene algo vivo que cambiar? */

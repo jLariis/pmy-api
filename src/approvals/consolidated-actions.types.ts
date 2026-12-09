@@ -16,7 +16,19 @@ export interface RowInsert {
 }
 
 export interface FamilyConsolidated { id: string; consNumber: string; subsidiaryId: string; date: Date }
-export interface FamilyPackage { id: string; trackingNumber: string; subsidiaryId: string | null; shipmentType?: string | null }
+export interface FamilyPackage {
+  id: string;
+  trackingNumber: string;
+  subsidiaryId: string | null;
+  shipmentType?: string | null;
+  /** Fila `consolidated` a la que pertenece (para borrar por id). */
+  consolidatedId?: string | null;
+  /** Solo guías de carga: la `charge` a la que apuntan. */
+  chargeId?: string | null;
+  status?: string | null;
+  /** ¿Alguna vez salió a ruta? */
+  routed?: boolean;
+}
 export interface FamilyCharge { id: string; subsidiaryId: string | null; chargeDate: Date; isHalfTon: boolean }
 export interface FamilyIncome {
   id: string;
@@ -31,6 +43,8 @@ export interface FamilyIncome {
   shipmentType: string | null;
   secondAbordApplied: boolean | null;
   chargeNotChargedSameDay: boolean;
+  /** Ingresos de guía: `consolidatedId` de su guía (activa o no). */
+  consolidatedId?: string | null;
 }
 export interface FamilyDevolution { id: string; trackingNumber: string; subsidiaryId: string | null }
 
