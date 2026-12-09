@@ -54,7 +54,64 @@ function routeWarning(f: ConsolidatedFamily): string[] {
   return w;
 }
 
-/** BORRAR: baja lógica de toda la familia y anulación de sus ingresos. */
+/** Otros consolidados ACTIVOS con el mismo número que el borrado por id NO toca. */
+export interface SiblingSummary { id: string; shipments: number; chargeShipments: number }
+
+/**
+ * BORRAR POR ID: recorta la familia a lo que cuelga de `targetId`.
+ * - Si no queda otro consolidado activo con ese número, devuelve la familia completa (así un borrado
+ *   que dejó cargas/ingresos vivos — p. ej. la F2 migrada sin consolidatedId — se termina de limpiar).
+ * - Si hay otros activos: solo el consolidado, sus guías y guías de carga (por consolidatedId), las
+ *   cargas que solo usan sus guías de carga y los ingresos de esas guías/cargas.
+ */
+export function scopeFamilyToConsolidated(
+  f: ConsolidatedFamily,
+  targetId: string,
+): { family: ConsolidatedFamily; siblings: SiblingSummary[] } {
+  const others = f.consolidated.filter((c) => c.id !== targetId);
+  if (!others.length) return { family: f, siblings: [] };
+
+  const mine = <T extends { consolidatedId?: string | null }>(xs: T[]) => xs.filter((x) => x.consolidatedId === targetId);
+  const shipments = mine(f.shipments);
+  const chargeShipments = mine(f.chargeShipments);
+  const usedByOthers = new Set(f.chargeShipments.filter((c) => c.consolidatedId !== targetId).map((c) => c.chargeId).filter(Boolean));
+  const myChargeIds = new Set(chargeShipments.map((c) => c.chargeId).filter((id): id is string => !!id && !usedByOthers.has(id)));
+  const charges = f.charges.filter((c) => myChargeIds.has(c.id));
+  const incomes = f.incomes.filter((i) =>
+    i.shipmentId ? i.consolidatedId === targetId : !!i.chargeId && myChargeIds.has(i.chargeId),
+  );
+  const pkgs = [...shipments, ...chargeShipments];
+
+  return {
+    family: {
+      ...f,
+      consolidated: f.consolidated.filter((c) => c.id === targetId),
+      shipments,
+      chargeShipments,
+      charges,
+      incomes,
+      devolutions: f.devolutions,
+      enRuta: pkgs.filter((p) => String(p.status ?? '').toLowerCase() === 'en_ruta').length,
+      withRoute: pkgs.filter((p) => p.routed).length,
+    },
+    siblings: others.map((c) => ({
+      id: c.id,
+      shipments: f.shipments.filter((s) => s.consolidatedId === c.id).length,
+      chargeShipments: f.chargeShipments.filter((s) => s.consolidatedId === c.id).length,
+    })),
+  };
+}
+
+/** Aviso para el diálogo: qué consolidados con el mismo número se quedan vivos. */
+export function siblingsWarning(consNumber: string, siblings: SiblingSummary[]): string[] {
+  if (!siblings.length) return [];
+  const ships = siblings.reduce((n, s) => n + s.shipments, 0);
+  const charges = siblings.reduce((n, s) => n + s.chargeShipments, 0);
+  const who = siblings.length === 1 ? 'otro consolidado activo' : `${siblings.length} consolidados activos más`;
+  return [`Hay ${who} con el número ${consNumber} (${ships} guía(s), ${charges} carga(s)) que NO se eliminan; solo se borra este.`];
+}
+
+/** BORRAR: baja lógica de la familia recibida (ya recortada por id) y anulación de sus ingresos. */
 export function planDelete(f: ConsolidatedFamily): ActionPlan {
   const b = new PlanBuilder();
   const summary = emptySummary(f);

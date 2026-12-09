@@ -37,6 +37,12 @@ export class ApprovalsController {
     return this.service.typeOptions(id);
   }
 
+  /** Datos técnicos (solo superadmin): filas con el mismo número y sucursal y sus ids. */
+  @Get('consolidated/:id/family')
+  family(@Param('id') id: string, @Req() req: any) {
+    return this.service.consolidatedFamily(id, this.actor(req));
+  }
+
   @Post()
   create(
     @Body() body: { type: ApprovalType; targetId: string; justification?: string; payload?: ConsolidatedActionPayload },

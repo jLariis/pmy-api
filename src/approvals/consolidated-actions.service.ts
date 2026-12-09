@@ -7,7 +7,14 @@ import { toHermosilloDateString } from 'src/common/utils';
 import { ConsolidatedFamilyLoader, familyKey } from './consolidated-family.loader';
 import { ConsolidatedActionsExecutor } from './consolidated-actions.executor';
 import { randomUUID } from 'crypto';
-import { planChangeDate, planChangeSubsidiary, planDelete } from './consolidated-actions.plan';
+import {
+  planChangeDate,
+  planChangeSubsidiary,
+  planDelete,
+  scopeFamilyToConsolidated,
+  siblingsWarning,
+  SiblingSummary,
+} from './consolidated-actions.plan';
 import { planChangeType, TargetType } from './consolidated-type.plan';
 import { ActionPlan, ConsolidatedFamily, PlanSummary } from './consolidated-actions.types';
 
@@ -38,6 +45,8 @@ export interface ConsolidatedImpact {
   counts: { shipments: number; charges: number; enRuta: number; withIncome: number; withRoute: number; devoluciones: number };
   summary: PlanSummary;
   warnings: string[];
+  /** Borrar: otros consolidados activos con el mismo número que NO se tocan. */
+  siblings?: SiblingSummary[];
   /** Cambio pedido en llano: sucursal A → B / fecha A → B. */
   change: { from: string; to: string } | null;
   /** Sucursal cuyo supervisor autoriza (destino en cambio de sucursal). */
@@ -181,7 +190,18 @@ export class ConsolidatedActionsService {
     };
   }
 
-  private toImpact(type: ApprovalType, targetId: string, f: ConsolidatedFamily, built: Awaited<ReturnType<ConsolidatedActionsService['buildPlan']>>): ConsolidatedImpact {
+  /** Borrar actúa solo sobre el id elegido; las demás acciones, sobre toda la familia. */
+  private scope(type: ApprovalType, targetId: string, f: ConsolidatedFamily): { family: ConsolidatedFamily; siblings: SiblingSummary[] } {
+    return type === 'delete_consolidado' ? scopeFamilyToConsolidated(f, targetId) : { family: f, siblings: [] };
+  }
+
+  private toImpact(
+    type: ApprovalType,
+    targetId: string,
+    f: ConsolidatedFamily,
+    built: Awaited<ReturnType<ConsolidatedActionsService['buildPlan']>>,
+    siblings: SiblingSummary[] = [],
+  ): ConsolidatedImpact {
     return {
       type,
       targetId,
@@ -199,10 +219,16 @@ export class ConsolidatedActionsService {
         devoluciones: f.devolutions.length,
       },
       summary: built.plan.summary,
-      warnings: built.plan.warnings,
+      warnings: [...siblingsWarning(f.consNumber, siblings), ...built.plan.warnings],
+      siblings,
       change: built.change,
       approverSubsidiaryId: built.approverSubsidiaryId,
     };
+  }
+
+  /** Filas con el mismo número y sucursal (Datos técnicos, superadmin). */
+  familyRows(targetId: string) {
+    return this.loader.familyRows(targetId);
   }
 
   /** Guías del consolidado (paquete y carga) para elegir en "Cambiar tipo". */
@@ -224,10 +250,10 @@ export class ConsolidatedActionsService {
 
   /** Impacto para mostrar antes de pedir (también valida: si no se puede, avisa desde aquí). */
   async impact(type: ApprovalType, targetId: string, payload: ConsolidatedActionPayload = {}): Promise<ConsolidatedImpact> {
-    const f = await this.loader.load(targetId);
+    const { family: f, siblings } = this.scope(type, targetId, await this.loader.load(targetId));
     await this.validate(type, f, payload);
     const built = await this.buildPlan(type, f, payload);
-    return this.toImpact(type, targetId, f, built);
+    return this.toImpact(type, targetId, f, built, siblings);
   }
 
   /** Aplica la solicitud autorizada en UNA transacción. Si algo falla, no cambia nada. */
@@ -237,7 +263,7 @@ export class ConsolidatedActionsService {
   ): Promise<{ impactAfter: ConsolidatedImpact; summary: PlanSummary }> {
     return this.dataSource.transaction(async (manager) => {
       const payload: ConsolidatedActionPayload = req.payload ?? {};
-      const f = await this.loader.load(req.targetId, manager);
+      const { family: f, siblings } = this.scope(req.type, req.targetId, await this.loader.load(req.targetId, manager));
       await this.validate(req.type, f, payload, manager);
       const built = await this.buildPlan(req.type, f, payload, manager, actor.userId ?? null);
       const reasonBase = `${ConsolidatedActionsService.actionLabel(req.type)} consolidado ${f.consNumber}`;
@@ -249,7 +275,7 @@ export class ConsolidatedActionsService {
         userName: actor.name ?? null,
         reason: `Autorizado: ${reasonBase}. ${req.justification ?? ''}`.trim(),
       });
-      return { impactAfter: this.toImpact(req.type, req.targetId, f, built), summary: built.plan.summary };
+      return { impactAfter: this.toImpact(req.type, req.targetId, f, built, siblings), summary: built.plan.summary };
     });
   }
 }
