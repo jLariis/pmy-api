@@ -13,6 +13,7 @@ import { Charge } from 'src/entities/charge.entity';
 import { ConsolidatedChangeLog } from 'src/entities/consolidated-change-log.entity';
 import { NotificationsModule } from 'src/notifications/notifications.module';
 import { HolidaysModule } from 'src/holidays/holidays.module';
+import { PackageDeletionModule } from 'src/package-deletion/package-deletion.module';
 import { ConsolidatedFamilyLoader } from './consolidated-family.loader';
 import { ConsolidatedActionsExecutor } from './consolidated-actions.executor';
 import { ConsolidatedActionsService } from './consolidated-actions.service';
@@ -29,6 +30,7 @@ import { DevolutionUndoService } from 'src/devolutions/devolution-undo.service';
     ]),
     NotificationsModule,
     HolidaysModule,
+    PackageDeletionModule,
   ],
   controllers: [ApprovalsController],
   providers: [

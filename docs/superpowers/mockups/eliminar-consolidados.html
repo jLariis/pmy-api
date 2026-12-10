@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Eliminar consolidados — PMY App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  // Mismos tokens que styles/globals.css de app-pmy (tema claro).
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+        colors: {
+          border: "hsl(0 0% 89.8%)",
+          input: "hsl(0 0% 89.8%)",
+          ring: "hsl(0 0% 3.9%)",
+          background: "hsl(0 0% 100%)",
+          foreground: "hsl(20 14.3% 4.1%)",
+          primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+          secondary: { DEFAULT: "hsl(39 100% 50%)", foreground: "hsl(24 9.8% 10%)" },
+          destructive: { DEFAULT: "hsl(0 84.2% 60.2%)", foreground: "hsl(0 0% 98%)" },
+          muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+          accent: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 9%)" },
+          card: { DEFAULT: "hsl(0 0% 100%)", foreground: "hsl(0 0% 3.9%)" },
+          sidebar: {
+            DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)",
+            primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)",
+          },
+        },
+        borderRadius: { lg: "0.5rem", md: "calc(0.5rem - 2px)", sm: "calc(0.5rem - 4px)" },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  .scroll-soft::-webkit-scrollbar { width: 6px; } .scroll-soft::-webkit-scrollbar-thumb { background: hsl(26 33% 85%); border-radius: 9999px; }
+  [data-view]:not(.on) { display: none !important; }
+  .chk { appearance: none; width: 16px; height: 16px; border: 1px solid hsl(0 0% 3.9%); border-radius: 4px; display: inline-grid; place-content: center; cursor: pointer; }
+  .chk:checked { background: hsl(0 72% 51%); border-color: hsl(0 72% 51%); }
+  .chk:checked::after { content: ""; width: 9px; height: 5px; border-left: 2px solid white; border-bottom: 2px solid white; transform: rotate(-45deg) translate(1px,-1px); }
+  .chk:disabled { opacity: .4; cursor: not-allowed; }
+  i[data-lucide] { display: inline-flex; }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+<div class="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="request">1 · Pedir eliminación</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="requestBlocked">2 · Con devoluciones</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="approve">3 · Autorizar</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="purge">4 · Dados de baja</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="resolve">5 · Resolver</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="purgeConfirm">6 · Confirmar purga</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="purgeDone">7 · Purgado</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="history">8 · Historial</button>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- ═════════ Sidebar (AppSidebar) ═════════ -->
+  <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="flex size-14 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10">
+        <img src="../../../../app-pmy/public/logo-app.png" alt="PMY App" class="size-full object-contain" />
+      </div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.7.0</span></div>
+    </div>
+    <nav class="scroll-soft mt-3 flex-1 space-y-4 overflow-y-auto px-2 text-sm">
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">General</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="home" class="h-4 w-4"></i>Inicio</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Dashboard</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Operaciones</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="package-open" class="h-4 w-4"></i>Desembarques</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="warehouse" class="h-4 w-4"></i>Inventarios</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="truck" class="h-4 w-4"></i>Salidas a ruta</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="clipboard-check" class="h-4 w-4"></i>Cierres de ruta</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="undo-2" class="h-4 w-4"></i>Devoluciones</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="package-search" class="h-4 w-4"></i>Envíos</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Finanzas</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="wallet" class="h-4 w-4"></i>Ingresos</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="receipt" class="h-4 w-4"></i>Gastos</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Administración</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="building-2" class="h-4 w-4"></i>Sucursales</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="shield-check" class="h-4 w-4"></i>Auditoría</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="settings" class="h-4 w-4"></i>Configuración</a>
+      </div>
+    </nav>
+    <div class="flex items-center gap-2 border-t border-sidebar-border p-3">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-sidebar-primary text-xs font-semibold text-white">JL</div>
+      <div class="grid text-xs leading-tight"><span class="font-medium">Javier Laris</span><span class="text-muted-foreground">superadmin</span></div>
+    </div>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+    <header class="sticky top-0 z-30 border-b border-border/60 bg-background/80 shadow-sm backdrop-blur-md">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 md:px-6 md:py-3 2xl:flex-nowrap">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <span class="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-sm ring-1 ring-primary/20 sm:grid">
+            <i data-lucide="layers-3" class="h-5 w-5" id="hIcon"></i>
+          </span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="truncate text-base font-semibold tracking-tight md:text-lg" id="hTitle">Consolidados</h1>
+              <span id="hBadge" class="hidden items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 ring-1 ring-inset ring-red-600/20"><i data-lucide="shield-alert" class="h-3 w-3"></i>Superadmin</span>
+            </div>
+            <div class="mt-0.5 flex items-center gap-x-2 text-xs text-muted-foreground md:text-sm">
+              <span class="hidden truncate sm:inline" id="hDesc">Consolidados recibidos por sucursal</span>
+              <span aria-hidden class="hidden text-muted-foreground/40 sm:inline">•</span>
+              <span class="inline-flex items-center gap-1 font-medium text-foreground"><i data-lucide="map-pin" class="h-3.5 w-3.5 text-primary"></i><span id="hSuc">Cabo San Lucas</span></span>
+            </div>
+          </div>
+        </div>
+        <div class="order-last flex w-full flex-wrap items-center justify-end gap-2 2xl:order-none 2xl:w-auto 2xl:flex-nowrap">
+          <!-- Consolidados -->
+          <button data-a="cons" class="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md border border-dashed px-3 text-sm font-medium hover:bg-muted"><i data-lucide="plus-circle" class="h-4 w-4"></i>Estatus</button>
+          <button data-a="cons" class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm"><i data-lucide="calendar" class="h-4 w-4 text-muted-foreground"></i>08/12/2026</button>
+          <!-- Eliminar paquetes / Dados de baja / Historial -->
+          <button data-a="del" class="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md border border-dashed px-3 text-sm font-medium hover:bg-muted"><i data-lucide="plus-circle" class="h-4 w-4"></i>Sucursal</button>
+          <button data-a="hist" class="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md border border-dashed px-3 text-sm font-medium hover:bg-muted"><i data-lucide="plus-circle" class="h-4 w-4"></i>Tipo<span class="h-4 w-px bg-border"></span><span class="rounded-sm bg-muted px-1 text-xs font-normal">Consolidado</span><span class="rounded-sm bg-muted px-1 text-xs font-normal">Paquete</span></button>
+          <div data-a="hist" class="relative"><i data-lucide="search" class="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"></i><input class="h-9 w-[220px] rounded-md border bg-background pl-8 pr-3 text-sm" placeholder="Buscar guía o consolidado…" /></div>
+          <button data-a="hist" class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm"><i data-lucide="calendar" class="h-4 w-4 text-muted-foreground"></i>01/12/2026 – 10/12/2026</button>
+          <button data-a="del" data-go="purge" id="btnBaja" class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted"><i data-lucide="archive-x" class="h-4 w-4"></i>Dados de baja<span class="rounded-full bg-red-100 px-1.5 text-xs font-semibold text-red-700">9</span></button>
+          <button data-a="del" data-go="history" id="btnHist" class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted"><i data-lucide="history" class="h-4 w-4"></i>Historial</button>
+        </div>
+        <span class="mx-0.5 hidden h-6 w-px bg-border 2xl:block"></span>
+        <div class="flex shrink-0 items-center gap-1 md:gap-2">
+          <button class="grid h-9 w-9 place-items-center rounded-full text-red-600 hover:bg-muted"><i data-lucide="search" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"><i data-lucide="plus" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full bg-muted"><i data-lucide="wrench" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"><i data-lucide="bell" class="h-5 w-5"></i></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="space-y-4 px-4 pb-28 pt-3 md:px-6 md:pt-4">
+
+      <!-- ═════════ 1-3 · Consolidados (fondo de los diálogos) ═════════ -->
+      <section data-view="cons" class="space-y-3">
+        <div class="overflow-hidden rounded-xl border bg-card">
+          <table class="w-full text-sm">
+            <thead class="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr><th class="px-4 py-2.5 font-medium">Consolidado</th><th class="px-4 py-2.5 font-medium">Tipo</th><th class="px-4 py-2.5 font-medium">Fecha</th><th class="px-4 py-2.5 text-right font-medium">Guías</th><th class="px-4 py-2.5 text-right font-medium">Ingresos</th><th class="px-4 py-2.5 font-medium">Estatus</th><th class="w-10"></th></tr>
+            </thead>
+            <tbody class="divide-y">
+              <tr class="bg-red-50/40"><td class="px-4 py-3 font-mono font-medium">305834290335</td><td class="px-4 py-3">Aéreo</td><td class="px-4 py-3">08/12/2026</td><td class="px-4 py-3 text-right">351</td><td class="px-4 py-3 text-right">$7,686.00</td><td class="px-4 py-3"><span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Completo</span></td><td class="px-2"><button class="grid h-8 w-8 place-items-center rounded-md bg-muted"><i data-lucide="more-horizontal" class="h-4 w-4"></i></button></td></tr>
+              <tr><td class="px-4 py-3 font-mono font-medium">305834290335</td><td class="px-4 py-3">Aéreo</td><td class="px-4 py-3">08/12/2026</td><td class="px-4 py-3 text-right">212</td><td class="px-4 py-3 text-right">$4,620.00</td><td class="px-4 py-3"><span class="rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-medium text-emerald-700">Completo</span></td><td class="px-2"><button class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="more-horizontal" class="h-4 w-4"></i></button></td></tr>
+              <tr><td class="px-4 py-3 font-mono font-medium">305834288103</td><td class="px-4 py-3">Ordinario</td><td class="px-4 py-3">08/12/2026</td><td class="px-4 py-3 text-right">128</td><td class="px-4 py-3 text-right">$2,816.00</td><td class="px-4 py-3"><span class="rounded-full bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-700">Con faltantes</span></td><td class="px-2"><button class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="more-horizontal" class="h-4 w-4"></i></button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ═════════ 4-5 · Dados de baja ═════════ -->
+      <section data-view="purge" class="space-y-3">
+        <div class="flex items-start gap-3 rounded-xl border bg-muted/30 px-4 py-3 text-sm">
+          <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"></i>
+          <p class="text-muted-foreground">Consolidados que se eliminaron <strong class="text-foreground">antes</strong> del borrado definitivo: ya no se ven en ninguna pantalla, pero siguen en la base con sus guías. Al purgarlos se guarda una copia en el Historial y se borran de verdad.</p>
+        </div>
+        <div class="overflow-hidden rounded-xl border bg-card">
+          <table class="w-full text-sm">
+            <thead class="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr>
+                <th class="w-10 px-4 py-2.5"><input type="checkbox" class="chk" id="all" checked /></th>
+                <th class="px-2 py-2.5 font-medium">Consolidado</th><th class="px-4 py-2.5 font-medium">Sucursal</th><th class="px-4 py-2.5 font-medium">Fecha</th>
+                <th class="px-4 py-2.5 font-medium">Dado de baja</th><th class="px-4 py-2.5 text-right font-medium">Guías</th><th class="px-4 py-2.5 text-right font-medium">Ingresos anulados</th><th class="px-4 py-2.5 font-medium">Se puede purgar</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" id="purgeRows"></tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- ═════════ 7 · Historial ═════════ -->
+      <section data-view="history" class="space-y-3">
+        <div class="overflow-hidden rounded-xl border bg-card">
+          <table class="w-full text-sm">
+            <thead class="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr><th class="px-4 py-2.5 font-medium">Fecha</th><th class="px-4 py-2.5 font-medium">Tipo</th><th class="px-4 py-2.5 font-medium">Registro</th><th class="px-4 py-2.5 font-medium">Sucursal</th><th class="px-4 py-2.5 font-medium">Qué se borró</th><th class="px-4 py-2.5 font-medium">Motivo</th><th class="px-4 py-2.5 font-medium">Quién</th><th class="w-24"></th></tr>
+            </thead>
+            <tbody class="divide-y">
+              <tr><td class="whitespace-nowrap px-4 py-3">10/12 · 09:42</td><td class="px-4 py-3"><span class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20"><i data-lucide="layers-3" class="h-3 w-3"></i>Consolidado</span></td><td class="px-4 py-3 font-mono">305834290335</td><td class="px-4 py-3">Cabo San Lucas</td><td class="px-4 py-3 text-muted-foreground">351 guías · 63 ingresos anulados ($7,686.00)</td><td class="px-4 py-3">Purga de dados de baja</td><td class="px-4 py-3">Javier Laris</td><td class="px-2"><button class="h-8 rounded-md px-2 text-xs font-medium hover:bg-muted">Ver datos</button></td></tr>
+              <tr><td class="whitespace-nowrap px-4 py-3">10/12 · 09:42</td><td class="px-4 py-3"><span class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20"><i data-lucide="layers-3" class="h-3 w-3"></i>Consolidado</span></td><td class="px-4 py-3 font-mono">091226364</td><td class="px-4 py-3">Hermosillo</td><td class="px-4 py-3 text-muted-foreground">53 guías · 27 ingresos anulados ($1,404.00)</td><td class="px-4 py-3">Purga de dados de baja</td><td class="px-4 py-3">Javier Laris</td><td class="px-2"><button class="h-8 rounded-md px-2 text-xs font-medium hover:bg-muted">Ver datos</button></td></tr>
+              <tr><td class="whitespace-nowrap px-4 py-3">09/12 · 18:05</td><td class="px-4 py-3"><span class="inline-flex items-center gap-1 rounded-full bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20"><i data-lucide="layers-3" class="h-3 w-3"></i>Consolidado</span></td><td class="px-4 py-3 font-mono">305834291107</td><td class="px-4 py-3">Cabo San Lucas</td><td class="px-4 py-3 text-muted-foreground">12 guías · 12 ingresos anulados ($264.00)</td><td class="px-4 py-3">Se subió en la sucursal equivocada</td><td class="px-4 py-3">Admin <span class="text-muted-foreground">· pidió Maria M.</span></td><td class="px-2"><button class="h-8 rounded-md px-2 text-xs font-medium hover:bg-muted">Ver datos</button></td></tr>
+              <tr><td class="whitespace-nowrap px-4 py-3">09/12 · 16:30</td><td class="px-4 py-3"><span class="inline-flex items-center gap-1 rounded-full bg-sky-50 px-2 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-600/20"><i data-lucide="package" class="h-3 w-3"></i>Paquete</span></td><td class="px-4 py-3 font-mono">879672653115</td><td class="px-4 py-3">Cabo San Lucas</td><td class="px-4 py-3 text-muted-foreground">4 eventos · 1 ingreso</td><td class="px-4 py-3">Guía duplicada</td><td class="px-4 py-3">Javier Laris</td><td class="px-2"><button class="h-8 rounded-md px-2 text-xs font-medium hover:bg-muted">Ver datos</button></td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <!-- Barra inferior de la purga -->
+    <div data-view="purge" id="purgeBar" class="fixed bottom-16 left-64 right-0 z-20 px-6">
+      <div class="mx-auto flex max-w-5xl items-center justify-between gap-3 rounded-xl border bg-white px-4 py-3 shadow-lg">
+        <span class="whitespace-nowrap text-sm"><strong id="selN">6</strong> consolidados seleccionados · <span id="selG">1,145</span> guías</span>
+        <div class="flex items-center gap-2">
+          <button class="h-9 whitespace-nowrap rounded-md px-3 text-sm hover:bg-muted" id="clearSel">Quitar selección</button>
+          <button class="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md bg-destructive px-4 text-sm font-medium text-white hover:bg-destructive/90" data-go="purgeConfirm"><i data-lucide="trash-2" class="h-4 w-4"></i>Purgar seleccionados</button>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<!-- ═════════ Diálogo: pedir eliminación (ConsolidatedActionDialog) ═════════ -->
+<div data-view="request requestBlocked approve" class="fixed inset-0 z-50 bg-black/50"></div>
+<div data-view="request requestBlocked approve" class="fixed left-1/2 top-1/2 z-50 max-h-[92vh] w-full max-w-lg -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-white p-6 shadow-lg">
+  <button class="absolute right-4 top-4 opacity-70"><i data-lucide="x" class="h-4 w-4"></i></button>
+  <h2 class="flex items-center gap-2 text-lg font-semibold text-rose-600" id="dTitle"><i data-lucide="trash-2" class="h-5 w-5"></i><span>Eliminar consolidado</span></h2>
+  <p class="mt-1.5 text-sm text-muted-foreground">Se <strong class="text-foreground">borran definitivamente</strong> el consolidado y sus guías. Antes se guarda una copia completa en el Historial y los ingresos se anulan (no se borran).</p>
+
+  <div class="mt-4 space-y-4 text-sm">
+    <div class="rounded-lg border bg-muted/40 px-3 py-2">
+      <p class="font-medium">Consolidado <span data-c="num">305834290335</span></p>
+      <p class="text-muted-foreground"><span data-c="suc">Cabo San Lucas</span> · <span data-c="fecha">2026-12-08</span></p>
+    </div>
+
+    <!-- OK -->
+    <div data-sub="ok" class="space-y-2">
+      <div class="grid grid-cols-3 gap-2">
+        <div class="rounded-lg border bg-muted/40 px-3 py-2"><div class="text-[11px] uppercase tracking-wide text-muted-foreground">Guías</div><div class="text-lg font-semibold">351</div></div>
+        <div class="rounded-lg border bg-muted/40 px-3 py-2"><div class="text-[11px] uppercase tracking-wide text-muted-foreground">Guías de carga</div><div class="text-lg font-semibold">0</div></div>
+        <div class="rounded-lg border bg-muted/40 px-3 py-2"><div class="text-[11px] uppercase tracking-wide text-muted-foreground">Ingresos</div><div class="text-lg font-semibold">63</div></div>
+      </div>
+      <div class="flex items-center justify-between rounded-lg border px-3 py-2"><span class="text-muted-foreground">Ingresos</span><span class="font-semibold">$7,686.00 <i data-lucide="arrow-right" class="inline h-3.5 w-3.5 text-muted-foreground"></i> <span class="text-rose-600">$0.00</span></span></div>
+
+      <div class="overflow-hidden rounded-lg border">
+        <div class="grid grid-cols-2 divide-x">
+          <div class="p-3">
+            <p class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-rose-700"><i data-lucide="trash-2" class="h-3.5 w-3.5"></i>Se borra</p>
+            <ul class="space-y-1 text-xs text-muted-foreground">
+              <li>El consolidado</li><li>351 guías y sus 1,204 eventos</li><li>2 inventarios en los que salen</li>
+            </ul>
+          </div>
+          <div class="bg-muted/30 p-3">
+            <p class="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-emerald-700"><i data-lucide="shield-check" class="h-3.5 w-3.5"></i>Se conserva</p>
+            <ul class="space-y-1 text-xs text-muted-foreground">
+              <li>63 ingresos (anulados)</li><li>Copia completa en el Historial</li><li>Registro en Auditoría</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+
+      <p class="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-800"><i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>Hay otro consolidado 305834290335 (212 guías) que NO se elimina.</p>
+      <p data-sub2="request" class="text-muted-foreground">Autoriza: <span class="font-medium text-foreground">Admin</span></p>
+    </div>
+
+    <!-- Con devoluciones: se resuelve aquí mismo -->
+    <div data-sub="blocked" class="space-y-2">
+      <div class="grid grid-cols-3 gap-2">
+        <div class="rounded-lg border bg-muted/40 px-3 py-2"><div class="text-[11px] uppercase tracking-wide text-muted-foreground">Guías</div><div class="text-lg font-semibold">88</div></div>
+        <div class="rounded-lg border bg-muted/40 px-3 py-2"><div class="text-[11px] uppercase tracking-wide text-muted-foreground">Guías de carga</div><div class="text-lg font-semibold">0</div></div>
+        <div class="rounded-lg border bg-muted/40 px-3 py-2"><div class="text-[11px] uppercase tracking-wide text-muted-foreground">Ingresos</div><div class="text-lg font-semibold">50</div></div>
+      </div>
+      <div class="rounded-lg border border-amber-200 bg-amber-50 p-3 text-amber-900">
+        <p class="flex items-center gap-2 font-semibold"><i data-lucide="undo-2" class="h-4 w-4"></i>39 guías tienen una devolución activa</p>
+        <p class="mt-1 text-amber-800">Esas guías siguen vivas en otro consolidado, así que <strong>sus devoluciones se mueven allá</strong> y no se pierden:</p>
+        <ul class="mt-2 space-y-1">
+          <li class="flex items-center justify-between rounded-md bg-white/70 px-2 py-1.5"><span><strong>39</strong> pasan a <span class="font-mono">305821198046</span> · 30/09 (activo)</span><button class="text-xs font-medium underline" data-go="resolve">Cambiar</button></li>
+        </ul>
+      </div>
+      <label class="flex items-start gap-2 text-xs text-muted-foreground"><input type="checkbox" class="chk mt-0.5" checked />Mover las devoluciones como se indica al autorizarse</label>
+    </div>
+
+    <div data-sub2="request" class="space-y-1.5">
+      <label class="text-sm font-medium">¿Por qué se necesita?</label>
+      <textarea class="min-h-[80px] w-full rounded-md border px-3 py-2 text-sm" placeholder="Ej. Se subió en la sucursal equivocada; lo entregó Vía Larga.">Se subió dos veces el mismo consolidado</textarea>
+    </div>
+    <div data-sub2="approve" class="rounded-lg border bg-muted/30 px-3 py-2">
+      <p class="text-xs text-muted-foreground">Pidió <strong class="text-foreground">Maria Manzanilla</strong> · hace 12 min</p>
+      <p class="mt-0.5">“Se subió dos veces el mismo consolidado”</p>
+    </div>
+  </div>
+
+  <div class="mt-6 flex justify-end gap-2">
+    <button class="h-9 rounded-md px-4 text-sm hover:bg-muted" data-sub2="request">Cancelar</button>
+    <button class="h-9 rounded-md px-4 text-sm hover:bg-muted" data-sub2="approve">Rechazar</button>
+    <button class="inline-flex h-9 items-center gap-2 rounded-md bg-destructive px-4 text-sm font-medium text-white disabled:opacity-50" id="dBtn">Pedir eliminación</button>
+  </div>
+</div>
+
+<!-- ═════════ Hoja lateral: resolver devoluciones ═════════ -->
+<div data-view="resolve" class="fixed inset-0 z-40 bg-black/40"></div>
+<aside data-view="resolve" class="fixed right-0 top-0 z-50 flex h-screen w-[560px] flex-col border-l bg-white shadow-2xl">
+  <div class="border-b p-5">
+    <h2 class="flex items-center gap-2 text-lg font-semibold"><i data-lucide="undo-2" class="h-5 w-5 text-amber-600"></i>Resolver devoluciones · <span class="font-mono">305821198046</span></h2>
+    <p class="mt-1 text-sm text-muted-foreground">39 guías de este consolidado tienen una devolución activa. Antes de borrarlo, decide qué pasa con cada una; no tienes que ir a Devoluciones.</p>
+  </div>
+  <div class="scroll-soft flex-1 space-y-4 overflow-y-auto p-5 text-sm">
+    <div class="rounded-lg border border-emerald-200 bg-emerald-50 p-3 text-emerald-900">
+      <p class="font-semibold">Sugerencia: mover las 39 a <span class="font-mono">305821198046</span> · 30/09 (activo)</p>
+      <p class="mt-0.5 text-emerald-800">Es el mismo consolidado que sigue activo y ahí están hoy esas guías. La devolución queda igual, solo cambia de consolidado.</p>
+    </div>
+    <div class="flex items-center justify-between">
+      <p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Devoluciones (39)</p>
+      <div class="flex items-center gap-2 text-xs"><span class="text-muted-foreground">Todas:</span>
+        <button class="rounded-full border border-primary bg-primary/10 px-2.5 py-1 font-medium text-primary">Mover (sugerido)</button>
+        <button class="rounded-full border px-2.5 py-1">Borrar con copia</button>
+      </div>
+    </div>
+    <div class="overflow-hidden rounded-lg border">
+      <table class="w-full text-xs">
+        <thead class="bg-muted/50 text-left text-muted-foreground"><tr><th class="px-3 py-2 font-medium">Guía</th><th class="px-3 py-2 font-medium">Devuelta</th><th class="px-3 py-2 font-medium">Código</th><th class="px-3 py-2 font-medium">Qué pasa</th></tr></thead>
+        <tbody class="divide-y" id="resolveRows"></tbody>
+      </table>
+    </div>
+    <p class="text-xs text-muted-foreground">Si una guía ya no existe en ningún consolidado activo, su devolución solo se puede borrar (queda en la copia del Historial).</p>
+  </div>
+  <div class="flex items-center justify-between gap-2 border-t p-4">
+    <span class="text-xs text-muted-foreground">39 se mueven · 0 se borran</span>
+    <div class="flex gap-2">
+      <button class="h-9 rounded-md px-4 text-sm hover:bg-muted" data-go="purge">Cancelar</button>
+      <button class="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-white" data-go="purge"><i data-lucide="check" class="h-4 w-4"></i>Aplicar y dejar listo</button>
+    </div>
+  </div>
+</aside>
+
+<!-- ═════════ Hoja lateral: confirmar purga ═════════ -->
+<div data-view="purgeConfirm" class="fixed inset-0 z-40 bg-black/40"></div>
+<aside data-view="purgeConfirm" class="fixed right-0 top-0 z-50 flex h-screen w-[460px] flex-col border-l bg-white shadow-2xl">
+  <div class="border-b p-5">
+    <h2 class="flex items-center gap-2 text-lg font-semibold text-rose-600"><i data-lucide="trash-2" class="h-5 w-5"></i>Purgar 6 consolidados</h2>
+    <p class="mt-1 text-sm text-muted-foreground">Ya estaban dados de baja. Se borran definitivamente; antes se guarda una copia de cada uno en el Historial.</p>
+  </div>
+  <div class="scroll-soft flex-1 space-y-4 overflow-y-auto p-5 text-sm">
+    <div class="overflow-hidden rounded-lg border">
+      <table class="w-full text-xs">
+        <thead class="bg-muted/50 text-left text-muted-foreground"><tr><th class="px-3 py-2 font-medium">Consolidado</th><th class="px-3 py-2 text-right font-medium">Guías</th><th class="px-3 py-2 text-right font-medium">Ingresos</th></tr></thead>
+        <tbody class="divide-y">
+          <tr><td class="px-3 py-2 font-mono">091226364</td><td class="px-3 py-2 text-right">53</td><td class="px-3 py-2 text-right">$1,404.00</td></tr>
+          <tr><td class="px-3 py-2 font-mono">305834290335</td><td class="px-3 py-2 text-right">351</td><td class="px-3 py-2 text-right">$7,686.00</td></tr>
+          <tr><td class="px-3 py-2 font-mono">DHL ALAMOS-071226</td><td class="px-3 py-2 text-right">6</td><td class="px-3 py-2 text-right">—</td></tr>
+          <tr><td class="px-3 py-2 font-mono">DHL VICAM-071226</td><td class="px-3 py-2 text-right">7</td><td class="px-3 py-2 text-right">—</td></tr>
+          <tr><td class="px-3 py-2 font-mono">FEDEX VICAM-031226</td><td class="px-3 py-2 text-right">54</td><td class="px-3 py-2 text-right">$1,792.00</td></tr>
+          <tr><td class="px-3 py-2 font-mono">305822870704</td><td class="px-3 py-2 text-right">646</td><td class="px-3 py-2 text-right">—</td></tr>
+        </tbody>
+        <tfoot class="border-t bg-muted/30 font-semibold"><tr><td class="px-3 py-2">Total</td><td class="px-3 py-2 text-right">1,117</td><td class="px-3 py-2 text-right">$10,882.00</td></tr></tfoot>
+      </table>
+    </div>
+    <p class="flex items-start gap-2 rounded-md bg-muted/50 px-3 py-2 text-muted-foreground"><i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0"></i>Los ingresos ya estaban anulados: no cambia ningún total ni reporte.</p>
+    <div class="space-y-2">
+      <label class="text-sm font-medium">Motivo</label>
+      <div class="flex flex-wrap gap-1.5">
+        <button class="rounded-full border border-primary bg-primary/10 px-3 py-1 text-xs font-medium text-primary">Purga de dados de baja</button>
+        <button class="rounded-full border px-3 py-1 text-xs">Otro</button>
+      </div>
+    </div>
+    <label class="flex items-start gap-2 rounded-lg border border-rose-200 bg-rose-50/50 p-3 text-rose-900"><input type="checkbox" class="chk mt-0.5" checked />Entiendo que se borran de la base y solo quedan en el Historial.</label>
+  </div>
+  <div class="flex justify-end gap-2 border-t p-4">
+    <button class="h-9 rounded-md px-4 text-sm hover:bg-muted" data-go="purge">Cancelar</button>
+    <button class="inline-flex h-9 items-center gap-2 rounded-md bg-destructive px-4 text-sm font-medium text-white" data-go="purgeDone"><i data-lucide="trash-2" class="h-4 w-4"></i>Purgar 6 consolidados</button>
+  </div>
+</aside>
+
+<!-- Resultado de la purga (toast-like banner) -->
+<div data-view="purgeDone" class="fixed left-1/2 top-24 z-40 w-[560px] -translate-x-1/2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900 shadow-lg">
+  <p class="flex items-center gap-2 font-semibold"><i data-lucide="check-circle-2" class="h-4 w-4"></i>Se purgaron 6 consolidados y 1,117 guías</p>
+  <p class="mt-0.5 text-emerald-800">La copia de cada uno quedó en el Historial. Se avisó en la campana a los superadmins y a los admins de cada sucursal.</p>
+  <div class="mt-2 flex gap-3"><button class="font-medium underline" data-go="history">Ver en Historial</button></div>
+</div>
+
+<script>
+const PURGE = [
+  { n: '091226364', s: 'Hermosillo', f: '09/12/2026', b: '09/12 · Admin', g: 53, m: '$1,404.00', st: 'ok' },
+  { n: '305834290335', s: 'Cabo San Lucas', f: '08/12/2026', b: '09/12 · Admin', g: 351, m: '$7,686.00', st: 'ok' },
+  { n: 'DHL ALAMOS-071226', s: 'Loreto', f: '07/12/2026', b: '07/12 · Jose Juan', g: 6, m: '—', st: 'ok' },
+  { n: 'DHL VICAM-071226', s: 'Loreto', f: '07/12/2026', b: '07/12 · Jose Juan', g: 7, m: '—', st: 'ok' },
+  { n: 'FEDEX VICAM-031226', s: 'Bodega Obregon', f: '03/12/2026', b: '03/12 · Jose Juan', g: 54, m: '$1,792.00', st: 'ok' },
+  { n: 'DHL HUATA-031126', s: 'Bodega Obregon', f: '03/11/2026', b: 'Sin registro', g: 33, m: '—', st: 'warn', why: '29 guías salieron a ruta: se quitan de esa salida' },
+  { n: 'FEDEX 31.5LOCAL-271026', s: 'Bodega Obregon', f: '27/10/2026', b: '28/10 · Jose Juan', g: '62 F2', m: '—', st: 'block', why: '1 devolución activa' },
+  { n: '305822870704', s: 'Loreto', f: '08/10/2026', b: 'Sin registro', g: 646, m: '—', st: 'ok' },
+  { n: '305821198046', s: 'Cabo San Lucas', f: '30/09/2026', b: 'Sin registro', g: 88, m: '—', st: 'block', why: '39 devoluciones activas' },
+];
+const RES = [
+  ['383584810210', '01/10', '12', ['305821198046 · 30/09', '305822058642 · 06/10']],
+  ['383657580766', '01/10', '12', ['305821198046 · 30/09', '305822058642 · 06/10']],
+  ['383680482694', '01/10', '12', ['305821198046 · 30/09', '305822058642 · 06/10']],
+  ['383770728881', '01/10', '07', ['305821198046 · 30/09']],
+  ['383776206171', '01/10', '12', ['305821198046 · 30/09', '305822058642 · 06/10']],
+];
+document.getElementById('resolveRows').innerHTML = RES.map(([g, f, c, dest]) => `
+  <tr><td class="px-3 py-2 font-mono">${g}</td><td class="px-3 py-2">${f}</td><td class="px-3 py-2">${c}</td>
+  <td class="px-3 py-2"><select class="h-8 w-full rounded-md border bg-white px-2 text-xs">${dest.map((d) => `<option>Mover a ${d}</option>`).join('')}<option>Borrar con copia</option></select></td></tr>`).join('')
+  + '<tr><td colspan="4" class="px-3 py-2 text-center text-muted-foreground">… y 34 más</td></tr>';
+const pill = (r) => r.st === 'ok'
+  ? '<span class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><i data-lucide="check-circle-2" class="h-3.5 w-3.5"></i>Sí</span>'
+  : r.st === 'warn'
+  ? `<span class="inline-flex items-center gap-1 text-xs font-medium text-amber-700"><i data-lucide="alert-triangle" class="h-3.5 w-3.5"></i>Sí · ${r.why}</span>`
+  : `<span class="inline-flex items-center gap-2 text-xs font-medium text-amber-700"><i data-lucide="undo-2" class="h-3.5 w-3.5"></i>${r.why}<button class="inline-flex h-7 items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 font-semibold text-amber-800 hover:bg-amber-100" data-go="resolve">Resolver aquí</button></span>`;
+document.getElementById('purgeRows').innerHTML = PURGE.map((r, i) => `
+  <tr class="${r.st === 'block' ? 'bg-muted/30 text-muted-foreground' : ''}">
+    <td class="px-4 py-3"><input type="checkbox" class="chk row" data-i="${i}" ${r.st === 'ok' ? 'checked' : ''} ${r.st === 'block' ? 'disabled' : ''} /></td>
+    <td class="whitespace-nowrap px-2 py-3 font-mono font-medium">${r.n}</td><td class="px-4 py-3">${r.s}</td><td class="px-4 py-3">${r.f}</td>
+    <td class="whitespace-nowrap px-4 py-3">${r.b}</td><td class="px-4 py-3 text-right">${r.g}</td><td class="px-4 py-3 text-right">${r.m}</td><td class="px-4 py-3">${pill(r)}</td>
+  </tr>`).join('');
+const recount = () => {
+  const sel = [...document.querySelectorAll('.row:checked')].map((c) => PURGE[c.dataset.i]);
+  document.getElementById('selN').textContent = sel.length;
+  document.getElementById('selG').textContent = sel.reduce((s, r) => s + (typeof r.g === 'number' ? r.g : parseInt(r.g)), 0).toLocaleString('es-MX');
+};
+document.addEventListener('change', (e) => {
+  if (e.target.id === 'all') document.querySelectorAll('.row:not(:disabled)').forEach((c) => (c.checked = e.target.checked));
+  recount();
+});
+document.getElementById('clearSel').onclick = () => { document.querySelectorAll('.row,#all').forEach((c) => (c.checked = false)); recount(); };
+recount();
+
+const HEAD = {
+  cons: ['layers-3', 'Consolidados', 'Consolidados recibidos por sucursal', 'Cabo San Lucas', 'cons', false],
+  purge: ['archive-x', 'Consolidados dados de baja', 'Eliminados antes del borrado definitivo; siguen en la base', 'Todas las sucursales', 'del', true],
+  history: ['history', 'Historial de eliminados', 'Paquetes, guías de carga y consolidados borrados, con su copia', 'Todas las sucursales', 'hist', true],
+};
+const VIEW = { request: 'cons', requestBlocked: 'cons', approve: 'cons', purge: 'purge', resolve: 'purge', purgeConfirm: 'purge', purgeDone: 'purge', history: 'history' };
+function go(state) {
+  const base = VIEW[state];
+  document.querySelectorAll('[data-view]').forEach((el) => {
+    const v = el.dataset.view.split(' ');
+    el.classList.toggle('on', v.includes(state) || (v.includes(base) && !['request','requestBlocked','approve','resolve','purgeConfirm','purgeDone'].includes(el.dataset.view)));
+  });
+  const [icon, title, desc, suc, acts, badge] = HEAD[base];
+  document.getElementById('hTitle').textContent = title;
+  document.getElementById('hDesc').textContent = desc;
+  document.getElementById('hSuc').textContent = suc;
+  document.getElementById('hBadge').style.display = badge ? 'inline-flex' : 'none';
+  document.getElementById('hIcon').setAttribute('data-lucide', icon);
+  document.querySelectorAll('[data-a]').forEach((el) => {
+    const show = el.dataset.a === acts || (acts === 'hist' && (el.id === 'btnBaja')) || (acts === 'del' && el.id === 'btnHist');
+    el.style.display = show ? '' : 'none';
+  });
+  const blocked = state === 'requestBlocked', approve = state === 'approve';
+  document.querySelectorAll('[data-sub]').forEach((el) => (el.style.display = (el.dataset.sub === 'blocked') === blocked ? '' : 'none'));
+  document.querySelectorAll('[data-sub2]').forEach((el) => (el.style.display = (el.dataset.sub2 === 'approve') === approve ? '' : 'none'));
+  document.querySelector('[data-c="num"]').textContent = blocked ? '305822058642' : '305834290335';
+  const btn = document.getElementById('dBtn');
+  btn.innerHTML = approve ? '<i data-lucide="trash-2" class="h-4 w-4"></i>Autorizar y borrar' : 'Pedir eliminación';
+  btn.disabled = false;
+  document.getElementById('dTitle').querySelector('span').textContent = approve ? 'Autorizar eliminación de consolidado' : 'Eliminar consolidado';
+  document.getElementById('purgeBar').classList.toggle('on', base === 'purge' && !['purgeConfirm', 'resolve'].includes(state));
+  document.querySelectorAll('.state').forEach((b) => b.classList.toggle('bg-foreground', b.dataset.go === state));
+  document.querySelectorAll('.state').forEach((b) => b.classList.toggle('text-white', b.dataset.go === state));
+  location.hash = state;
+  lucide.createIcons();
+}
+document.addEventListener('click', (e) => { const t = e.target.closest('[data-go]'); if (t) go(t.dataset.go); });
+go(location.hash.slice(1) in VIEW ? location.hash.slice(1) : 'request');
+</script>
+</body>
+</html>
