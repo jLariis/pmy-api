@@ -22,6 +22,8 @@ export interface DeletionActor {
 
 const TYPES: PackageType[] = ['shipment', 'charge_shipment'];
 const MAX_TRACKINGS = 500;
+/** Movimientos que se muestran en la ficha de cada guía. */
+const RECENT_EVENTS = 3;
 const num = (v: unknown) => Number(v ?? 0) || 0;
 const bool = (v: unknown) => v === true || v === 1 || v === '1' || (Buffer.isBuffer(v) && v[0] === 1);
 /** Las tablas con guion (`for-pick-up`) van entre backticks. */
@@ -168,7 +170,11 @@ export class PackageDeletionService {
       [ids],
     )) {
       const d = get(r.pid);
-      if (!d.lastEvent) d.lastEvent = { status: r.status, exceptionCode: r.exceptionCode ?? null, timestamp: r.timestamp };
+      const ev = { status: r.status, exceptionCode: r.exceptionCode ?? null, timestamp: r.timestamp };
+      if (!d.lastEvent) d.lastEvent = ev;
+      // La ficha muestra los últimos movimientos (ya vienen del más nuevo al más viejo).
+      d.recentEvents ??= [];
+      if (d.recentEvents.length < RECENT_EVENTS) d.recentEvents.push(ev);
     }
 
     for (const r of await q.query(
