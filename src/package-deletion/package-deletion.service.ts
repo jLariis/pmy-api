@@ -3,6 +3,8 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, EntityManager, Repository } from 'typeorm';
 import { PackageDeletionLog } from 'src/entities/package-deletion-log.entity';
 import { AuditService } from 'src/audit/audit.service';
+import { NotificationsService } from 'src/notifications/notifications.service';
+import { bySubsidiary, DELETION_NOTICE_TYPE, noticeFor, type DeletedItem } from './package-deletion.notify';
 import { AuditAction, AuditModule, AuditResult, AuditSeverity } from 'src/common/enums/audit.enum';
 import {
   blockReason,
@@ -40,6 +42,7 @@ export class PackageDeletionService {
     private readonly dataSource: DataSource,
     @InjectRepository(PackageDeletionLog) private readonly logRepo: Repository<PackageDeletionLog>,
     private readonly audit: AuditService,
+    private readonly notifier: NotificationsService,
   ) {}
 
   // ───────────────────────── Vista previa ─────────────────────────
@@ -196,15 +199,25 @@ export class PackageDeletionService {
     if (items.length > MAX_TRACKINGS) throw new BadRequestException(`Máximo ${MAX_TRACKINGS} registros por vez.`);
 
     const results: any[] = [];
+    const deleted: DeletedItem[] = [];
     // Uno por uno: si uno falla, los demás siguen y su transacción no se mezcla.
     for (const item of items) {
       try {
-        results.push({ ...(await this.deleteOne(item.type, item.id, reason, actor)), ok: true });
+        const { log, ...result } = await this.deleteOne(item.type, item.id, reason, actor);
+        results.push({ ...result, ok: true });
+        deleted.push({
+          trackingNumber: log.trackingNumber,
+          subsidiaryId: log.subsidiaryId ?? null,
+          subsidiaryName: log.subsidiaryName ?? null,
+          annulledAmount: num((log.summary as any)?.annulledAmount),
+        });
       } catch (err: any) {
-        const message = err?.response?.message ?? err?.message ?? 'Error desconocido';
-        results.push({ id: item.id, type: item.type, trackingNumber: err?.trackingNumber ?? null, ok: false, error: String(message) });
+        const message = String(err?.response?.message ?? err?.message ?? 'Error desconocido');
+        results.push({ id: item.id, type: item.type, trackingNumber: err?.trackingNumber ?? null, ok: false, error: message });
+        this.auditFailure(actor, item, err, message, reason);
       }
     }
+    await this.notifyDeleted(deleted, actor, reason);
     return { deleted: results.filter((r) => r.ok).length, total: results.length, results };
   }
 
@@ -269,12 +282,63 @@ export class PackageDeletionService {
         );
       } catch (err: any) {
         err.trackingNumber = trackingNumber;
+        err.subsidiaryId = pkg.subsidiaryId ?? null;
         throw err;
       }
     });
 
     this.auditLog(actor, log);
-    return { id, type, trackingNumber: log.trackingNumber, logId: log.id, summary: log.summary };
+    return { id, type, trackingNumber: log.trackingNumber, logId: log.id, summary: log.summary, log };
+  }
+
+  /** Intento fallido (bloqueada, ya no existía, error de BD): también queda en la auditoría. */
+  private auditFailure(actor: DeletionActor, item: { type: PackageType; id: string }, err: any, message: string, reason: string) {
+    try {
+      const what = item.type === 'shipment' ? 'el paquete' : 'la guía de carga';
+      this.audit.log({
+        userId: actor.userId,
+        userName: actor.name,
+        role: actor.role,
+        module: AuditModule.ENVIOS,
+        action: AuditAction.DELETE,
+        result: AuditResult.ERROR,
+        severity: AuditSeverity.WARNING,
+        entityName: item.type === 'shipment' ? 'Paquete' : 'Guía de carga',
+        entityId: item.id,
+        subsidiaryId: err?.subsidiaryId ?? undefined,
+        description: `No se pudo eliminar ${what} ${err?.trackingNumber ?? item.id}: ${message}. Motivo: ${reason}`.slice(0, 500),
+        errorMessage: message.slice(0, 500),
+        metadata: { trackingNumber: err?.trackingNumber ?? null },
+      });
+    } catch {
+      /* la bitácora general nunca bloquea */
+    }
+  }
+
+  /**
+   * Campana: una notificación a los superadmins con todo lo eliminado (con enlace al
+   * Historial) y una por sucursal afectada a sus admins, solo con sus guías.
+   */
+  private async notifyDeleted(items: DeletedItem[], actor: DeletionActor, reason: string) {
+    if (!items.length) return;
+    const actorRef = { id: actor.userId, name: actor.name };
+    const all = noticeFor(items, actor.name, reason);
+    await this.notifier.emit({
+      type: DELETION_NOTICE_TYPE,
+      audience: { role: 'superadmin' },
+      ...all,
+      link: '/operaciones/eliminar-paquetes?view=history',
+      actor: actorRef,
+    });
+    for (const group of bySubsidiary(items)) {
+      await this.notifier.emit({
+        type: DELETION_NOTICE_TYPE,
+        audience: { subsidiaryId: group.subsidiaryId, roles: ['admin', 'subadmin', 'owner'] },
+        ...noticeFor(group.items, actor.name, reason),
+        subsidiaryId: group.subsidiaryId,
+        actor: actorRef,
+      });
+    }
   }
 
   private auditLog(actor: DeletionActor, log: PackageDeletionLog) {

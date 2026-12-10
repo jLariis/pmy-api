@@ -1,5 +1,6 @@
 import { Body, Controller, Get, Param, Post, Query, Req, UseGuards } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { NoAudit } from 'src/audit/audit.decorator';
 import { SuperAdminGuard } from 'src/audit/super-admin.guard';
 import { PackageDeletionService } from './package-deletion.service';
 import { PackageType } from './package-deletion.rules';
@@ -15,12 +16,16 @@ export class PackageDeletionController {
     return { userId: req.user?.userId, name: req.user?.name, role: req.user?.role };
   }
 
+  // La búsqueda no cambia nada: no va a la auditoría (es POST solo por el tamaño de la lista).
+  @NoAudit()
   @Post('preview')
   @ApiOperation({ summary: 'Busca paquetes / guías de carga por guía con todo lo que depende de ellos (no borra)' })
   preview(@Body() body: { trackingNumbers: string | string[]; type?: PackageType | 'all'; subsidiaryId?: string | null }) {
     return this.service.preview(body ?? ({} as any));
   }
 
+  // El servicio deja su propio renglón por guía (y avisa); el genérico del interceptor sería ruido.
+  @NoAudit()
   @Post('execute')
   @ApiOperation({ summary: 'Elimina los registros elegidos (una transacción por registro) y los respalda' })
   execute(@Body() body: { items: { type: PackageType; id: string }[]; reason: string }, @Req() req: any) {
