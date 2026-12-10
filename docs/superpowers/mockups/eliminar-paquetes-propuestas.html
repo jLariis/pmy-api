@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Eliminar paquetes — 3 propuestas</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+    colors: {
+      border: "hsl(0 0% 89.8%)", input: "hsl(0 0% 89.8%)", background: "hsl(0 0% 100%)", foreground: "hsl(20 14.3% 4.1%)",
+      primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+      secondary: { DEFAULT: "hsl(39 100% 50%)", foreground: "hsl(24 9.8% 10%)" },
+      muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+      sidebar: { DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)", primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)" },
+    },
+  } } };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  [data-p] { display: none; } [data-p].on { display: block; }
+  [data-s] { display: none; } [data-s].on { display: block; }
+  [data-s].on.flex-on { display: flex; }
+  .chk { appearance: none; width: 18px; height: 18px; border: 1.5px solid hsl(0 0% 60%); border-radius: 5px; display: inline-grid; place-content: center; cursor: pointer; background: white; }
+  .chk:checked { background: hsl(0 72% 51%); border-color: hsl(0 72% 51%); }
+  .chk:checked::after { content: ""; width: 9px; height: 5px; border-left: 2px solid white; border-bottom: 2px solid white; transform: rotate(-45deg) translate(1px,-1px); }
+  i[data-lucide] { display: inline-flex; }
+  .chip.sel { background: hsl(0 72% 51%); color: white; border-color: hsl(0 72% 51%); }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<!-- ═══ Control del mockup (no es parte de la pantalla) ═══ -->
+<div class="fixed bottom-4 left-1/2 z-[90] flex -translate-x-1/2 flex-col items-center gap-1.5">
+  <div class="flex items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur" id="stateBar"></div>
+  <div class="flex items-center gap-1 rounded-full border bg-neutral-900 p-1 text-xs text-white shadow-lg">
+    <span class="px-2 font-semibold text-white/60">PROPUESTA</span>
+    <button class="prop rounded-full px-3 py-1.5" data-prop="A">A · Escanea y limpia</button>
+    <button class="prop rounded-full px-3 py-1.5" data-prop="B">B · Paso a paso</button>
+    <button class="prop rounded-full px-3 py-1.5" data-prop="C">C · Ficha por guía</button>
+    <button class="prop rounded-full px-3 py-1.5 font-semibold" data-prop="D">★ A + C</button>
+  </div>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- ═══ Sidebar (igual a la app) ═══ -->
+  <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <img src="/logo-app.png" class="size-12 object-contain" alt="" />
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.7.0</span></div>
+    </div>
+    <p class="mt-3 px-4 text-[11px] font-medium uppercase tracking-wide text-sidebar-foreground/60">Navegación</p>
+    <nav class="mt-1 flex-1 space-y-0.5 px-2 text-sm">
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Dashboard</a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="building" class="h-4 w-4"></i>Administración</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="warehouse" class="h-4 w-4"></i>Bodega</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="mail" class="h-4 w-4"></i>Correos</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="package" class="h-4 w-4"></i>Operaciones</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="shopping-cart" class="h-4 w-4"></i>Compras</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="wrench" class="h-4 w-4"></i>Mantenimiento</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center justify-between rounded-md px-2 py-1.5"><span class="flex items-center gap-2"><i data-lucide="wallet" class="h-4 w-4"></i>Finanzas</span><i data-lucide="chevron-right" class="h-3.5 w-3.5"></i></a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="line-chart" class="h-4 w-4"></i>Reportes</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="dollar-sign" class="h-4 w-4"></i>Nómina</a>
+    </nav>
+    <nav class="space-y-0.5 px-2 pb-2 text-sm">
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="history" class="h-4 w-4"></i>Auditoría</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="settings" class="h-4 w-4"></i>Configuración</a>
+    </nav>
+    <div class="flex items-center gap-2 border-t border-sidebar-border p-3">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-sidebar-primary text-xs font-semibold text-white">AP</div>
+      <div class="grid text-xs leading-tight"><span class="font-medium">Admin Principal</span><span class="text-muted-foreground">superadmin</span></div>
+    </div>
+  </aside>
+
+  <main class="min-w-0 flex-1 bg-white">
+    <!-- ═══ Header (OperationHeader) ═══ -->
+    <header class="sticky top-0 z-30 border-b border-border/60 bg-background/90 shadow-sm backdrop-blur-md">
+      <div class="flex flex-wrap items-center gap-3 px-6 py-3">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-white shadow-sm"><i data-lucide="package-x" class="h-5 w-5"></i></span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="text-lg font-semibold tracking-tight">Eliminar paquetes</h1>
+              <span class="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 ring-1 ring-inset ring-red-600/20">Superadmin</span>
+            </div>
+            <p class="text-sm text-muted-foreground">Borra paquetes o guías de carga (F2) y todo lo que depende de ellos</p>
+          </div>
+        </div>
+        <div class="flex items-center gap-3 text-muted-foreground">
+          <i data-lucide="search" class="h-4 w-4"></i><i data-lucide="plus" class="h-4 w-4"></i><i data-lucide="wrench" class="h-4 w-4"></i><i data-lucide="package-x" class="h-4 w-4 text-primary"></i><i data-lucide="inbox" class="h-4 w-4"></i>
+          <span class="relative"><i data-lucide="bell" class="h-4 w-4"></i><span class="absolute -right-2 -top-2 rounded-full bg-primary px-1 text-[9px] font-bold text-white">76</span></span>
+        </div>
+        <!-- acciones de cada propuesta -->
+        <div class="flex w-full items-center justify-end gap-2" id="actA">
+          <div class="relative flex-1 max-w-2xl">
+            <i data-lucide="scan-barcode" class="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"></i>
+            <input class="h-10 w-full rounded-lg border-2 border-primary/30 bg-white pl-9 pr-28 text-sm outline-none focus:border-primary" placeholder="Escanea o pega guías (una o muchas) y presiona Enter" value="" />
+            <span class="absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-muted px-1.5 py-0.5 text-[10px] text-muted-foreground">Enter ↵</span>
+          </div>
+          <button class="inline-flex h-10 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted"><i data-lucide="history" class="h-4 w-4"></i>Historial</button>
+        </div>
+        <!-- A + C: escáner con guías como etiquetas + FilterChip + sucursal -->
+        <!-- A + C: el header solo lleva filtros (FilterChip + sucursal) e Historial -->
+        <div class="hidden w-full items-center justify-end gap-2" id="actD">
+          <div class="relative">
+            <button id="tipoChip" class="inline-flex h-9 items-center gap-2 whitespace-nowrap rounded-md border border-dashed px-3 text-sm font-medium hover:bg-muted"><i data-lucide="plus-circle" class="h-4 w-4"></i>Tipo<span id="tipoSel" class="hidden items-center gap-2"><span class="h-4 w-px bg-border"></span><span class="rounded-sm bg-muted px-1 text-xs font-normal">Paquete</span></span></button>
+            <div id="tipoPop" class="absolute right-0 top-full z-40 mt-2 hidden w-[230px] rounded-md border bg-white shadow-lg">
+              <div class="flex items-center gap-2 border-b px-3 py-2 text-sm text-muted-foreground"><i data-lucide="search" class="h-4 w-4"></i>Tipo</div>
+              <div class="p-1 text-sm">
+                <div class="flex items-center gap-2 rounded-sm bg-muted px-2 py-1.5"><span class="grid h-4 w-4 place-items-center rounded-sm border border-primary bg-primary text-white"><i data-lucide="check" class="h-3 w-3"></i></span>Paquete<span class="ml-auto font-mono text-xs">2</span></div>
+                <div class="flex items-center gap-2 rounded-sm px-2 py-1.5"><span class="h-4 w-4 rounded-sm border border-primary opacity-50"></span>Guía de carga F2<span class="ml-auto font-mono text-xs">1</span></div>
+              </div>
+              <div class="border-t p-1 text-center text-sm"><div class="rounded-sm px-2 py-1.5">Borrar filtros</div></div>
+            </div>
+          </div>
+          <button class="inline-flex h-9 w-[210px] shrink-0 items-center justify-between whitespace-nowrap rounded-md border bg-white px-3 text-sm"><span class="flex items-center gap-2"><i data-lucide="building-2" class="h-4 w-4 text-muted-foreground"></i>Todas las sucursales</span><i data-lucide="chevrons-up-down" class="h-4 w-4 opacity-50"></i></button>
+          <button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted"><i data-lucide="history" class="h-4 w-4"></i>Historial</button>
+        </div>
+        <div class="hidden w-full items-center justify-end gap-2" id="actB">
+          <button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted"><i data-lucide="history" class="h-4 w-4"></i>Historial</button>
+        </div>
+        <div class="hidden w-full items-center justify-end gap-2" id="actC">
+          <button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted"><i data-lucide="history" class="h-4 w-4"></i>Historial</button>
+        </div>
+      </div>
+    </header>
+
+    <!-- ════════════════════════════════════════════════════════════
+         PROPUESTA A · ESCANEA Y LIMPIA
+         Una sola barra arriba (como escanear en bodega). Resultados en
+         tres grupos claros, lenguaje simple, barra de acción fija abajo y
+         confirmación en panel lateral con motivos de un clic.
+         ════════════════════════════════════════════════════════════ -->
+    <section data-p="A" class="pb-40">
+      <!-- A1 vacía -->
+      <div data-s="A1" class="px-6 py-16">
+        <div class="mx-auto max-w-xl text-center">
+          <div class="mx-auto grid h-16 w-16 place-items-center rounded-2xl bg-red-50 text-primary"><i data-lucide="scan-barcode" class="h-8 w-8"></i></div>
+          <h2 class="mt-4 text-xl font-semibold">Escanea o pega las guías arriba</h2>
+          <p class="mt-1 text-sm text-muted-foreground">Puedes pegar una columna completa desde Excel. Nada se borra hasta que lo confirmes.</p>
+          <div class="mt-8 grid grid-cols-3 gap-3 text-left text-sm">
+            <div class="rounded-xl border p-4"><span class="text-xs font-semibold text-primary">1</span><p class="mt-1 font-medium">Busca</p><p class="text-xs text-muted-foreground">Te mostramos lo que encontró</p></div>
+            <div class="rounded-xl border p-4"><span class="text-xs font-semibold text-primary">2</span><p class="mt-1 font-medium">Marca</p><p class="text-xs text-muted-foreground">Las que sí quieres borrar</p></div>
+            <div class="rounded-xl border p-4"><span class="text-xs font-semibold text-primary">3</span><p class="mt-1 font-medium">Confirma</p><p class="text-xs text-muted-foreground">Elige el motivo y listo</p></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- A2 resultados -->
+      <div data-s="A2" class="space-y-5 px-6 py-5">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <span class="text-muted-foreground">Buscaste <b class="text-foreground">3 guías</b>:</span>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-3 py-1 font-medium text-emerald-700"><i data-lucide="check-circle-2" class="h-4 w-4"></i>2 se pueden eliminar</span>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-3 py-1 font-medium text-red-700"><i data-lucide="lock" class="h-4 w-4"></i>1 bloqueada</span>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-3 py-1 font-medium text-amber-700"><i data-lucide="search-x" class="h-4 w-4"></i>1 no encontrada</span>
+          <button class="ml-auto text-sm text-muted-foreground underline-offset-2 hover:underline">Limpiar</button>
+        </div>
+
+        <!-- grupo listas -->
+        <div class="rounded-xl border">
+          <div class="flex items-center gap-3 border-b bg-muted/40 px-4 py-2.5">
+            <input type="checkbox" class="chk" checked />
+            <span class="text-sm font-semibold">Se pueden eliminar</span><span class="text-xs text-muted-foreground">2</span>
+          </div>
+          <div class="divide-y">
+            <label class="flex cursor-pointer items-start gap-4 px-4 py-3.5 hover:bg-muted/30">
+              <input type="checkbox" class="chk mt-1" checked />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-[15px] font-semibold">879672653115</span>
+                  <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">Paquete</span>
+                  <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Repetida · copia 2 de 2</span>
+                  <span class="text-xs text-muted-foreground">Consolidado <span class="font-mono">305832781835</span> · Cabo San Lucas · Entregado 02/12</span>
+                </div>
+                <p class="mt-1 text-sm text-muted-foreground">Se borra con: <b class="text-foreground">1 salida a ruta</b> (JORGE SALGUERO) · 21 eventos · 1 pago · 8 registros más</p>
+                <p class="mt-0.5 text-sm text-amber-700"><i data-lucide="wallet" class="mr-1 inline h-3.5 w-3.5"></i>El ingreso de <b>$122.00</b> se anula (no se borra).</p>
+              </div>
+              <button class="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">Ver todo</button>
+            </label>
+            <label class="flex cursor-pointer items-start gap-4 px-4 py-3.5 hover:bg-muted/30">
+              <input type="checkbox" class="chk mt-1" checked />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-[15px] font-semibold">385117013495</span>
+                  <span class="rounded bg-orange-50 px-1.5 py-0.5 text-[11px] font-medium text-orange-700">Guía de carga F2</span>
+                  <span class="text-xs text-muted-foreground">Consolidado <span class="font-mono">011226369</span> · Hermosillo · Entregado 01/12</span>
+                </div>
+                <p class="mt-1 text-sm text-muted-foreground">Se borra con: <b class="text-foreground">1 salida a ruta</b> · 1 cierre · 10 eventos</p>
+              </div>
+              <button class="shrink-0 rounded-md px-2 py-1 text-xs text-muted-foreground hover:bg-muted">Ver todo</button>
+            </label>
+          </div>
+        </div>
+
+        <!-- bloqueadas -->
+        <div class="rounded-xl border border-red-200 bg-red-50/40">
+          <div class="flex items-center gap-2 border-b border-red-200 px-4 py-2.5 text-sm font-semibold text-red-800"><i data-lucide="lock" class="h-4 w-4"></i>No se pueden eliminar todavía <span class="font-normal text-red-700/70">1</span></div>
+          <div class="flex items-center gap-4 px-4 py-3.5">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-[15px] font-semibold">879672653115</span>
+                <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">Paquete</span>
+                <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Repetida · copia 1 de 2</span>
+                <span class="text-xs text-muted-foreground">Consolidado <span class="font-mono">305828730901</span> · Cabo San Lucas · Devuelto a FedEx</span>
+              </div>
+              <p class="mt-1 text-sm text-red-700">Tiene una devolución activa. Primero deshazla en Devoluciones.</p>
+            </div>
+            <button class="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-red-200 bg-white px-3 py-1.5 text-sm font-medium text-red-700 hover:bg-red-50">Ir a Devoluciones<i data-lucide="arrow-up-right" class="h-4 w-4"></i></button>
+          </div>
+        </div>
+
+        <!-- no encontradas -->
+        <div class="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-3 text-sm">
+          <i data-lucide="search-x" class="h-4 w-4 text-amber-700"></i>
+          <span class="text-amber-900">No existe en el sistema:</span><span class="font-mono font-medium">000000000001</span>
+          <button class="ml-auto inline-flex items-center gap-1 text-xs text-amber-800 hover:underline"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Copiar</button>
+        </div>
+
+        <!-- barra fija -->
+        <div class="fixed bottom-24 left-[calc(15rem+1.5rem)] right-6 z-40 flex items-center gap-4 rounded-xl border bg-neutral-900 px-5 py-3 text-white shadow-2xl">
+          <span class="text-sm"><b>2 seleccionadas</b> <span class="text-white/60">· 1 paquete · 1 guía de carga · $122.00 de ingreso se anula</span></span>
+          <button class="ml-auto rounded-md px-3 py-2 text-sm text-white/70 hover:bg-white/10">Quitar selección</button>
+          <button class="go inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-semibold hover:bg-primary/90" data-go="A3"><i data-lucide="trash-2" class="h-4 w-4"></i>Eliminar 2</button>
+        </div>
+      </div>
+
+      <!-- A3 panel lateral de confirmación -->
+      <div data-s="A3" class="relative">
+        <div class="space-y-3 px-6 py-5 opacity-40">
+          <div class="h-8 w-96 rounded bg-muted"></div><div class="h-40 rounded-xl border"></div><div class="h-20 rounded-xl border"></div>
+        </div>
+        <div class="fixed inset-0 z-50 bg-black/30"></div>
+        <aside class="fixed right-0 top-0 z-50 flex h-screen w-[440px] flex-col border-l bg-white shadow-2xl">
+          <div class="flex items-center justify-between border-b px-5 py-4">
+            <div><h3 class="text-base font-semibold">Eliminar 2 registros</h3><p class="text-xs text-muted-foreground">Queda respaldo en el Historial</p></div>
+            <button class="rounded-md p-1.5 hover:bg-muted"><i data-lucide="x" class="h-4 w-4"></i></button>
+          </div>
+          <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm"><span class="font-mono">879672653115</span><span class="text-xs text-muted-foreground">Paquete · Cabo</span></div>
+              <div class="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm"><span class="font-mono">385117013495</span><span class="text-xs text-muted-foreground">Carga F2 · Hermosillo</span></div>
+            </div>
+            <div>
+              <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Qué pasa</p>
+              <ul class="space-y-1.5 text-sm">
+                <li class="flex gap-2"><i data-lucide="trash-2" class="mt-0.5 h-4 w-4 text-primary"></i>Se borran 2 guías con 31 eventos, 1 pago y 1 cierre.</li>
+                <li class="flex gap-2"><i data-lucide="truck" class="mt-0.5 h-4 w-4 text-muted-foreground"></i>Las 2 salidas a ruta <b>se quedan</b>; solo pierden esta guía.</li>
+                <li class="flex gap-2"><i data-lucide="wallet" class="mt-0.5 h-4 w-4 text-amber-600"></i>El ingreso de $122.00 se anula.</li>
+              </ul>
+            </div>
+            <div>
+              <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Motivo</p>
+              <div class="flex flex-wrap gap-2">
+                <button class="chip sel rounded-full border px-3 py-1.5 text-sm">Guía duplicada</button>
+                <button class="chip rounded-full border px-3 py-1.5 text-sm">Se subió por error</button>
+                <button class="chip rounded-full border px-3 py-1.5 text-sm">Va en otro consolidado</button>
+                <button class="chip rounded-full border px-3 py-1.5 text-sm">Otro…</button>
+              </div>
+              <textarea class="mt-2 h-16 w-full rounded-md border p-2 text-sm" placeholder="Detalle opcional">Se subió en el F2 y en el master</textarea>
+            </div>
+          </div>
+          <div class="border-t p-5">
+            <button class="go flex w-full items-center justify-center gap-2 rounded-md bg-primary py-2.5 text-sm font-semibold text-white" data-go="A4"><i data-lucide="trash-2" class="h-4 w-4"></i>Sí, eliminar 2 registros</button>
+            <p class="mt-2 text-center text-xs text-muted-foreground">Sin escribir "ELIMINAR": el motivo y este botón bastan.</p>
+          </div>
+        </aside>
+      </div>
+
+      <!-- A4 resultado -->
+      <div data-s="A4" class="space-y-4 px-6 py-5">
+        <div class="flex items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
+          <i data-lucide="check-circle-2" class="h-7 w-7 text-emerald-600"></i>
+          <div class="flex-1"><p class="font-semibold text-emerald-900">Se eliminaron 2 registros</p><p class="text-sm text-emerald-800">Ingreso anulado: $122.00 · respaldo guardado en el Historial.</p></div>
+          <button class="rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-sm font-medium text-emerald-800">Ver en Historial</button>
+          <button class="rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white">Buscar otras guías</button>
+        </div>
+        <p class="text-sm text-muted-foreground">La guía bloqueada <span class="font-mono">879672653115</span> (copia 1) sigue en la lista hasta que deshagas su devolución.</p>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════════════════════════
+         PROPUESTA B · PASO A PASO
+         Un asistente de 3 pasos. Cada pantalla tiene una sola decisión.
+         ════════════════════════════════════════════════════════════ -->
+    <section data-p="B" class="pb-40">
+      <div class="border-b bg-muted/30 px-6 py-4">
+        <ol class="mx-auto flex max-w-3xl items-center gap-3 text-sm" id="stepper">
+          <li class="st flex items-center gap-2" data-i="1"><span class="grid h-7 w-7 place-items-center rounded-full border text-xs font-semibold">1</span>Pegar guías</li>
+          <li class="h-px flex-1 bg-border"></li>
+          <li class="st flex items-center gap-2" data-i="2"><span class="grid h-7 w-7 place-items-center rounded-full border text-xs font-semibold">2</span>Revisar</li>
+          <li class="h-px flex-1 bg-border"></li>
+          <li class="st flex items-center gap-2" data-i="3"><span class="grid h-7 w-7 place-items-center rounded-full border text-xs font-semibold">3</span>Confirmar</li>
+        </ol>
+      </div>
+
+      <!-- B1 -->
+      <div data-s="B1" class="px-6 py-10">
+        <div class="mx-auto max-w-2xl">
+          <h2 class="text-2xl font-semibold">¿Qué guías quieres eliminar?</h2>
+          <p class="mt-1 text-muted-foreground">Pega una o varias, una por línea. Puedes copiar la columna directo de Excel.</p>
+          <textarea class="mt-5 h-56 w-full rounded-xl border-2 p-4 font-mono text-[15px] outline-none focus:border-primary">879672653115
+385117013495
+000000000001</textarea>
+          <div class="mt-3 flex items-center justify-between">
+            <span class="text-sm text-muted-foreground"><b class="text-foreground">3</b> guías detectadas</span>
+            <div class="flex items-center gap-2">
+              <span class="text-sm text-muted-foreground">Buscar en</span>
+              <div class="inline-flex rounded-md border bg-muted p-1 text-sm"><button class="rounded-sm bg-white px-3 py-1 font-medium shadow-sm">Todo</button><button class="px-3 py-1 text-muted-foreground">Paquetes</button><button class="px-3 py-1 text-muted-foreground">Cargas F2</button></div>
+            </div>
+          </div>
+          <button class="go mt-6 flex w-full items-center justify-center gap-2 rounded-lg bg-primary py-3 text-base font-semibold text-white" data-go="B2">Continuar<i data-lucide="arrow-right" class="h-5 w-5"></i></button>
+        </div>
+      </div>
+
+      <!-- B2 -->
+      <div data-s="B2" class="px-6 py-6">
+        <div class="mx-auto max-w-6xl">
+          <h2 class="text-xl font-semibold">Revisa lo que encontramos</h2>
+          <p class="text-sm text-muted-foreground">Ya marcamos las que sí se pueden borrar. Quita la marca si alguna no va.</p>
+          <div class="mt-5 grid grid-cols-3 gap-4">
+            <div class="rounded-xl border">
+              <div class="flex items-center gap-2 border-b px-4 py-3 font-semibold"><span class="h-2.5 w-2.5 rounded-full bg-emerald-500"></span>Listas para eliminar<span class="ml-auto rounded-full bg-emerald-50 px-2 text-sm text-emerald-700">2</span></div>
+              <div class="space-y-3 p-3">
+                <label class="block cursor-pointer rounded-lg border-2 border-primary/40 bg-red-50/30 p-3">
+                  <div class="flex items-center gap-2"><input type="checkbox" class="chk" checked /><span class="font-mono font-semibold">879672653115</span><span class="ml-auto rounded bg-blue-50 px-1.5 text-[11px] font-medium text-blue-700">Paquete</span></div>
+                  <p class="mt-2 text-xs text-muted-foreground">Cons. 305832781835 · Cabo San Lucas · Entregado</p>
+                  <p class="mt-1 text-xs"><span class="rounded bg-amber-100 px-1 text-amber-800">Repetida 2 de 2</span></p>
+                  <ul class="mt-2 space-y-0.5 text-xs text-muted-foreground"><li>• 1 salida (JORGE SALGUERO)</li><li>• 21 eventos · 1 pago · 8 más</li><li class="text-amber-700">• Ingreso $122.00 se anula</li></ul>
+                </label>
+                <label class="block cursor-pointer rounded-lg border-2 border-primary/40 bg-red-50/30 p-3">
+                  <div class="flex items-center gap-2"><input type="checkbox" class="chk" checked /><span class="font-mono font-semibold">385117013495</span><span class="ml-auto rounded bg-orange-50 px-1.5 text-[11px] font-medium text-orange-700">Carga F2</span></div>
+                  <p class="mt-2 text-xs text-muted-foreground">Cons. 011226369 · Hermosillo · Entregado</p>
+                  <ul class="mt-2 space-y-0.5 text-xs text-muted-foreground"><li>• 1 salida · 1 cierre</li><li>• 10 eventos</li></ul>
+                </label>
+              </div>
+            </div>
+            <div class="rounded-xl border">
+              <div class="flex items-center gap-2 border-b px-4 py-3 font-semibold"><span class="h-2.5 w-2.5 rounded-full bg-red-500"></span>Bloqueadas<span class="ml-auto rounded-full bg-red-50 px-2 text-sm text-red-700">1</span></div>
+              <div class="p-3">
+                <div class="rounded-lg border bg-muted/30 p-3">
+                  <div class="flex items-center gap-2"><i data-lucide="lock" class="h-4 w-4 text-red-600"></i><span class="font-mono font-semibold">879672653115</span><span class="ml-auto rounded bg-blue-50 px-1.5 text-[11px] font-medium text-blue-700">Paquete</span></div>
+                  <p class="mt-2 text-xs text-muted-foreground">Cons. 305828730901 · Devuelto a FedEx</p>
+                  <div class="mt-3 rounded-md bg-red-50 p-2 text-xs text-red-800"><b>Por qué:</b> tiene una devolución activa.<br/><b>Cómo arreglarlo:</b> deshaz la devolución y vuelve a buscar.</div>
+                  <button class="mt-2 w-full rounded-md border bg-white py-1.5 text-xs font-medium">Ir a Devoluciones ↗</button>
+                </div>
+              </div>
+            </div>
+            <div class="rounded-xl border">
+              <div class="flex items-center gap-2 border-b px-4 py-3 font-semibold"><span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>No encontradas<span class="ml-auto rounded-full bg-amber-50 px-2 text-sm text-amber-700">1</span></div>
+              <div class="p-3"><div class="rounded-lg border border-dashed p-3 font-mono text-sm">000000000001</div><p class="mt-2 text-xs text-muted-foreground">Revisa que esté bien escrita o que no se haya borrado antes.</p></div>
+            </div>
+          </div>
+          <div class="mt-6 flex items-center justify-between">
+            <button class="go inline-flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium" data-go="B1"><i data-lucide="arrow-left" class="h-4 w-4"></i>Atrás</button>
+            <button class="go inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-2.5 text-sm font-semibold text-white" data-go="B3">Continuar con 2<i data-lucide="arrow-right" class="h-4 w-4"></i></button>
+          </div>
+        </div>
+      </div>
+
+      <!-- B3 -->
+      <div data-s="B3" class="px-6 py-8">
+        <div class="mx-auto max-w-2xl">
+          <h2 class="text-2xl font-semibold">Confirma la eliminación</h2>
+          <div class="mt-5 grid grid-cols-3 gap-3 text-center">
+            <div class="rounded-xl border p-4"><p class="text-3xl font-semibold">1</p><p class="text-xs text-muted-foreground">Paquete</p></div>
+            <div class="rounded-xl border p-4"><p class="text-3xl font-semibold">1</p><p class="text-xs text-muted-foreground">Guía de carga</p></div>
+            <div class="rounded-xl border border-amber-200 bg-amber-50 p-4"><p class="text-3xl font-semibold text-amber-700">$122</p><p class="text-xs text-amber-800">Ingreso se anula</p></div>
+          </div>
+          <div class="mt-4 rounded-xl bg-muted/50 p-4 text-sm">
+            <p>✓ Se borran también 31 eventos, 1 pago y 1 cierre.</p>
+            <p class="mt-1">✓ Las 2 salidas a ruta se quedan; solo pierden estas guías.</p>
+            <p class="mt-1">✓ Todo queda respaldado en el Historial.</p>
+          </div>
+          <p class="mt-6 text-sm font-medium">¿Por qué las eliminas?</p>
+          <div class="mt-2 grid grid-cols-2 gap-2">
+            <button class="chip sel rounded-lg border px-3 py-2.5 text-left text-sm">Guía duplicada</button>
+            <button class="chip rounded-lg border px-3 py-2.5 text-left text-sm">Se subió por error</button>
+            <button class="chip rounded-lg border px-3 py-2.5 text-left text-sm">Va en otro consolidado</button>
+            <button class="chip rounded-lg border px-3 py-2.5 text-left text-sm">Otro motivo…</button>
+          </div>
+          <div class="mt-6 flex items-center justify-between">
+            <button class="go inline-flex items-center gap-2 rounded-md border px-4 py-2.5 text-sm font-medium" data-go="B2"><i data-lucide="arrow-left" class="h-4 w-4"></i>Atrás</button>
+            <button class="go inline-flex items-center gap-2 rounded-lg bg-primary px-6 py-3 text-base font-semibold text-white" data-go="B4"><i data-lucide="trash-2" class="h-5 w-5"></i>Eliminar 2 registros</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- B4 -->
+      <div data-s="B4" class="px-6 py-16">
+        <div class="mx-auto max-w-md text-center">
+          <div class="mx-auto grid h-16 w-16 place-items-center rounded-full bg-emerald-50"><i data-lucide="check" class="h-9 w-9 text-emerald-600"></i></div>
+          <h2 class="mt-4 text-2xl font-semibold">Listo, se eliminaron 2</h2>
+          <p class="mt-1 text-muted-foreground">Ingreso anulado $122.00 · respaldo en el Historial</p>
+          <div class="mt-6 flex justify-center gap-2"><button class="rounded-md border px-4 py-2 text-sm font-medium">Ver en Historial</button><button class="go rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white" data-go="B1">Eliminar otras</button></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════════════════════════
+         PROPUESTA C · FICHA POR GUÍA
+         Lista a la izquierda, ficha completa a la derecha. Ideal para
+         revisar con calma cada guía antes de mandarla a la "cola".
+         ════════════════════════════════════════════════════════════ -->
+    <section data-p="C">
+      <div data-s="C1" class="h-[calc(100vh-125px)]">
+        <div class="flex h-full">
+          <!-- lista -->
+          <div class="flex w-[360px] shrink-0 flex-col border-r bg-muted/20">
+            <div class="border-b p-3">
+              <div class="relative"><i data-lucide="search" class="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground"></i><input class="h-10 w-full rounded-lg border bg-white pl-9 pr-3 text-sm" placeholder="Pega o escanea guías…" /></div>
+              <div class="mt-2 flex gap-1 text-xs"><span class="rounded-full bg-foreground px-2.5 py-1 text-white">Todas 3</span><span class="rounded-full border bg-white px-2.5 py-1">Listas 2</span><span class="rounded-full border bg-white px-2.5 py-1">Bloqueadas 1</span></div>
+            </div>
+            <div class="flex-1 space-y-1 overflow-y-auto p-2">
+              <button class="w-full rounded-lg border-2 border-primary bg-white p-3 text-left shadow-sm">
+                <div class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-500"></span><span class="font-mono text-sm font-semibold">879672653115</span><span class="ml-auto text-[11px] text-blue-700">Paquete</span></div>
+                <p class="mt-1 pl-4 text-xs text-muted-foreground">305832781835 · Cabo · copia 2/2</p>
+              </button>
+              <button class="w-full rounded-lg border bg-white p-3 text-left hover:border-foreground/20">
+                <div class="flex items-center gap-2"><span class="h-2 w-2 rounded-full bg-emerald-500"></span><span class="font-mono text-sm font-semibold">385117013495</span><span class="ml-auto text-[11px] text-orange-700">Carga F2</span></div>
+                <p class="mt-1 pl-4 text-xs text-muted-foreground">011226369 · Hermosillo</p>
+              </button>
+              <button class="w-full rounded-lg border bg-white p-3 text-left opacity-70">
+                <div class="flex items-center gap-2"><i data-lucide="lock" class="h-3 w-3 text-red-600"></i><span class="font-mono text-sm font-semibold">879672653115</span><span class="ml-auto text-[11px] text-blue-700">Paquete</span></div>
+                <p class="mt-1 pl-4 text-xs text-red-700">Devolución activa</p>
+              </button>
+              <div class="rounded-lg border border-dashed p-3 text-xs text-muted-foreground"><span class="font-mono">000000000001</span> · no encontrada</div>
+            </div>
+            <!-- cola -->
+            <div class="border-t bg-white p-3">
+              <div class="flex items-center justify-between text-sm"><span class="font-semibold">Para eliminar</span><span class="text-muted-foreground">1 de 2</span></div>
+              <div class="mt-2 flex flex-wrap gap-1"><span class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 font-mono text-xs text-red-800">385117013495<i data-lucide="x" class="h-3 w-3"></i></span></div>
+              <button class="go mt-3 flex w-full items-center justify-center gap-2 rounded-md bg-primary py-2 text-sm font-semibold text-white" data-go="C2"><i data-lucide="trash-2" class="h-4 w-4"></i>Eliminar 1</button>
+            </div>
+          </div>
+          <!-- ficha -->
+          <div class="flex-1 overflow-y-auto p-6">
+            <div class="mx-auto max-w-3xl">
+              <div class="flex items-start gap-4">
+                <div class="grid h-12 w-12 place-items-center rounded-xl bg-blue-50 text-blue-700"><i data-lucide="package" class="h-6 w-6"></i></div>
+                <div class="flex-1">
+                  <div class="flex items-center gap-2"><h2 class="font-mono text-2xl font-semibold">879672653115</h2><span class="rounded bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800">Repetida · copia 2 de 2</span></div>
+                  <p class="text-sm text-muted-foreground">Paquete · Consolidado <span class="font-mono">305832781835</span> · Cabo San Lucas · alta 02/12/2026</p>
+                </div>
+                <span class="rounded-full bg-emerald-50 px-3 py-1 text-sm font-medium text-emerald-700">Entregado</span>
+              </div>
+
+              <div class="mt-6 grid grid-cols-2 gap-4">
+                <div class="rounded-xl border p-4">
+                  <p class="flex items-center gap-2 text-sm font-semibold text-red-700"><i data-lucide="trash-2" class="h-4 w-4"></i>Se borra</p>
+                  <ul class="mt-3 space-y-2 text-sm">
+                    <li class="flex justify-between"><span>Eventos de estatus</span><b>21</b></li>
+                    <li class="flex justify-between"><span>Registro en salida a ruta</span><b>1</b></li>
+                    <li class="flex justify-between"><span>Pago (COD)</span><b>1</b></li>
+                    <li class="flex justify-between"><span>LD, remisiones, rastreo</span><b>8</b></li>
+                  </ul>
+                </div>
+                <div class="rounded-xl border p-4">
+                  <p class="flex items-center gap-2 text-sm font-semibold text-emerald-700"><i data-lucide="shield-check" class="h-4 w-4"></i>Se conserva</p>
+                  <ul class="mt-3 space-y-2 text-sm">
+                    <li><b>Salida 403558201772</b><br/><span class="text-muted-foreground">01/12 · JORGE SALGUERO · En progreso</span></li>
+                    <li><b>Ingreso $122.00</b> <span class="text-amber-700">→ queda anulado</span></li>
+                  </ul>
+                </div>
+              </div>
+
+              <div class="mt-4 rounded-xl border p-4">
+                <p class="text-sm font-semibold">Últimos movimientos</p>
+                <ol class="mt-3 space-y-2 border-l pl-4 text-sm">
+                  <li><span class="text-muted-foreground">02/12 13:30</span> · Entregado</li>
+                  <li><span class="text-muted-foreground">02/12 08:12</span> · En ruta con JORGE SALGUERO</li>
+                  <li><span class="text-muted-foreground">01/12 19:40</span> · Recibido en bodega Cabo</li>
+                </ol>
+              </div>
+
+              <div class="mt-6 flex items-center justify-end gap-2">
+                <button class="rounded-md border px-4 py-2 text-sm font-medium">Saltar</button>
+                <button class="inline-flex items-center gap-2 rounded-md bg-foreground px-4 py-2 text-sm font-semibold text-white"><i data-lucide="plus" class="h-4 w-4"></i>Agregar a eliminar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+      <!-- C2 confirmación compacta -->
+      <div data-s="C2" class="relative h-[calc(100vh-125px)]">
+        <div class="fixed inset-0 z-50 grid place-items-center bg-black/30">
+          <div class="w-[420px] rounded-xl bg-white p-6 shadow-2xl">
+            <div class="mx-auto grid h-12 w-12 place-items-center rounded-full bg-red-50"><i data-lucide="trash-2" class="h-6 w-6 text-primary"></i></div>
+            <h3 class="mt-3 text-center text-lg font-semibold">¿Eliminar 1 guía de carga?</h3>
+            <p class="mt-1 text-center text-sm text-muted-foreground"><span class="font-mono">385117013495</span> con 1 cierre y 10 eventos. La salida se conserva.</p>
+            <select class="mt-4 h-10 w-full rounded-md border px-3 text-sm"><option>Motivo: Guía duplicada</option></select>
+            <div class="mt-4 grid grid-cols-2 gap-2"><button class="go rounded-md border py-2 text-sm font-medium" data-go="C1">Cancelar</button><button class="go rounded-md bg-primary py-2 text-sm font-semibold text-white" data-go="C1">Eliminar</button></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ════════════════════════════════════════════════════════════
+         PROPUESTA A + C
+         La barra de escaneo, los grupos y la barra fija de A; al hacer clic
+         en una guía se abre a la derecha la ficha de C (se borra / se
+         conserva / movimientos). La casilla es la "cola" de eliminación.
+         ════════════════════════════════════════════════════════════ -->
+    <section data-p="D">
+      <!-- D1 vacía -->
+      <div data-s="D1" class="scanview"></div>
+      <div data-s="D1b" class="scanview"></div>
+      <div data-s="D1c" class="scanview"></div>
+      <div data-s="D1d" class="scanview"></div>
+      <div data-s="D1e" class="scanview"></div>
+
+      <!-- D2 / D3: resultados + ficha -->
+      <template id="dList">
+        <div class="collapsedScan"></div>
+
+        <div class="rounded-xl border">
+          <div class="flex items-center gap-3 border-b bg-muted/40 px-4 py-2.5">
+            <input type="checkbox" class="chk" checked />
+            <span class="text-sm font-semibold">Se pueden eliminar</span><span class="text-xs text-muted-foreground">2</span>
+          </div>
+          <div class="divide-y">
+            <div class="row-a flex cursor-pointer items-start gap-4 px-4 py-3.5 hover:bg-muted/30" data-open="D2">
+              <input type="checkbox" class="chk mt-1" checked onclick="event.stopPropagation()" />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-[15px] font-semibold">879672653115</span>
+                  <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">Paquete</span>
+                  <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Repetida · copia 2 de 2</span>
+                </div>
+                <p class="mt-0.5 text-xs text-muted-foreground">Consolidado <span class="font-mono">305832781835</span> · Cabo San Lucas · Entregado 02/12</p>
+                <p class="mt-1 text-sm text-muted-foreground">Se borra con: <b class="text-foreground">1 salida a ruta</b> · 21 eventos · 1 pago · 8 más · <span class="text-amber-700">ingreso $122.00 se anula</span></p>
+              </div>
+              <i data-lucide="chevron-right" class="mt-1 h-4 w-4 text-muted-foreground"></i>
+            </div>
+            <div class="row-b flex cursor-pointer items-start gap-4 px-4 py-3.5 hover:bg-muted/30" data-open="D2c">
+              <input type="checkbox" class="chk mt-1" checked onclick="event.stopPropagation()" />
+              <div class="min-w-0 flex-1">
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="font-mono text-[15px] font-semibold">385117013495</span>
+                  <span class="rounded bg-orange-50 px-1.5 py-0.5 text-[11px] font-medium text-orange-700">Guía de carga F2</span>
+                </div>
+                <p class="mt-0.5 text-xs text-muted-foreground">Consolidado <span class="font-mono">011226369</span> · Hermosillo · Entregado 01/12</p>
+                <p class="mt-1 text-sm text-muted-foreground">Se borra con: <b class="text-foreground">1 salida a ruta</b> · 1 cierre · 10 eventos</p>
+              </div>
+              <i data-lucide="chevron-right" class="mt-1 h-4 w-4 text-muted-foreground"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="rounded-xl border border-red-200 bg-red-50/40">
+          <div class="flex items-center gap-2 border-b border-red-200 px-4 py-2.5 text-sm font-semibold text-red-800"><i data-lucide="lock" class="h-4 w-4"></i>No se pueden eliminar todavía <span class="font-normal text-red-700/70">1</span></div>
+          <div class="row-c flex cursor-pointer items-start gap-4 px-4 py-3.5 hover:bg-red-50" data-open="D2b">
+            <div class="min-w-0 flex-1">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-mono text-[15px] font-semibold">879672653115</span>
+                <span class="rounded bg-blue-50 px-1.5 py-0.5 text-[11px] font-medium text-blue-700">Paquete</span>
+                <span class="rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-800">Repetida · copia 1 de 2</span>
+              </div>
+              <p class="mt-0.5 text-xs text-muted-foreground">Consolidado <span class="font-mono">305828730901</span> · Cabo San Lucas · Devuelto a FedEx</p>
+              <p class="mt-1 text-sm text-red-700">Tiene una devolución activa. Primero deshazla en Devoluciones.</p>
+            </div>
+            <i data-lucide="chevron-right" class="mt-1 h-4 w-4 text-muted-foreground"></i>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-3 rounded-xl border border-amber-200 bg-amber-50/50 px-4 py-3 text-sm">
+          <i data-lucide="search-x" class="h-4 w-4 text-amber-700"></i>
+          <span class="text-amber-900">No existe en el sistema:</span><span class="font-mono font-medium">000000000001</span>
+          <button class="ml-auto inline-flex items-center gap-1 text-xs text-amber-800 hover:underline"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Copiar</button>
+        </div>
+      </template>
+
+      <!-- ficha: paquete copia 2 -->
+      <template id="fichaPkg">
+        <div class="flex items-start justify-between">
+          <div class="flex items-center gap-3">
+            <div class="grid h-10 w-10 place-items-center rounded-xl bg-blue-50 text-blue-700"><i data-lucide="package" class="h-5 w-5"></i></div>
+            <div><p class="font-mono text-lg font-semibold leading-tight">879672653115</p><p class="text-xs text-muted-foreground">Paquete · copia 2 de 2</p></div>
+          </div>
+          <button class="go rounded-md p-1.5 hover:bg-muted" data-go="D2x"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Consolidado</p><p class="font-mono font-medium">305832781835</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Sucursal</p><p class="font-medium">Cabo San Lucas</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Estatus</p><p class="font-medium text-emerald-700">Entregado</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Alta</p><p class="font-medium">02/12/2026</p></div>
+        </div>
+        <div class="mt-4 rounded-xl border p-3">
+          <p class="flex items-center gap-2 text-sm font-semibold text-red-700"><i data-lucide="trash-2" class="h-4 w-4"></i>Se borra</p>
+          <ul class="mt-2 space-y-1.5 text-sm">
+            <li class="flex justify-between"><span>Eventos de estatus</span><b>21</b></li>
+            <li class="flex justify-between"><span>Registro en salida a ruta</span><b>1</b></li>
+            <li class="flex justify-between"><span>Pago (COD)</span><b>1</b></li>
+            <li class="flex justify-between"><span>LD, remisiones, rastreo</span><b>8</b></li>
+          </ul>
+        </div>
+        <div class="mt-3 rounded-xl border p-3">
+          <p class="flex items-center gap-2 text-sm font-semibold text-emerald-700"><i data-lucide="shield-check" class="h-4 w-4"></i>Se conserva</p>
+          <ul class="mt-2 space-y-2 text-sm">
+            <li><b>Salida 403558201772</b><br/><span class="text-xs text-muted-foreground">01/12 · JORGE SALGUERO · En progreso — solo pierde esta guía</span></li>
+            <li><b>Ingreso $122.00</b> <span class="text-amber-700">→ queda anulado</span></li>
+          </ul>
+        </div>
+        <div class="mt-3 rounded-xl border p-3">
+          <p class="text-sm font-semibold">Últimos movimientos</p>
+          <ol class="mt-2 space-y-1.5 border-l pl-3 text-sm">
+            <li><span class="text-xs text-muted-foreground">02/12 13:30</span> · Entregado</li>
+            <li><span class="text-xs text-muted-foreground">02/12 08:12</span> · En ruta con JORGE SALGUERO</li>
+            <li><span class="text-xs text-muted-foreground">01/12 19:40</span> · Recibido en bodega Cabo</li>
+          </ol>
+        </div>
+        <label class="mt-4 flex cursor-pointer items-center gap-2 rounded-lg border-2 border-primary/40 bg-red-50/40 px-3 py-2.5 text-sm font-medium"><input type="checkbox" class="chk" checked />Incluir en la eliminación</label>
+      </template>
+
+      <!-- ficha: carga F2 -->
+      <template id="fichaF2">
+        <div class="flex items-start justify-between">
+          <div class="flex items-center gap-3">
+            <div class="grid h-10 w-10 place-items-center rounded-xl bg-orange-50 text-orange-700"><i data-lucide="boxes" class="h-5 w-5"></i></div>
+            <div><p class="font-mono text-lg font-semibold leading-tight">385117013495</p><p class="text-xs text-muted-foreground">Guía de carga F2</p></div>
+          </div>
+          <button class="go rounded-md p-1.5 hover:bg-muted" data-go="D2x"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Consolidado</p><p class="font-mono font-medium">011226369</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Sucursal</p><p class="font-medium">Hermosillo</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Estatus</p><p class="font-medium text-emerald-700">Entregado</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Alta</p><p class="font-medium">01/12/2026</p></div>
+        </div>
+        <div class="mt-4 rounded-xl border p-3">
+          <p class="flex items-center gap-2 text-sm font-semibold text-red-700"><i data-lucide="trash-2" class="h-4 w-4"></i>Se borra</p>
+          <ul class="mt-2 space-y-1.5 text-sm">
+            <li class="flex justify-between"><span>Eventos de estatus</span><b>10</b></li>
+            <li class="flex justify-between"><span>Registro en salida a ruta</span><b>1</b></li>
+            <li class="flex justify-between"><span>Renglón de cierre de ruta</span><b>1</b></li>
+          </ul>
+        </div>
+        <div class="mt-3 rounded-xl border p-3">
+          <p class="flex items-center gap-2 text-sm font-semibold text-emerald-700"><i data-lucide="shield-check" class="h-4 w-4"></i>Se conserva</p>
+          <ul class="mt-2 text-sm"><li><b>Salida 576961881243</b><br/><span class="text-xs text-muted-foreground">Solo pierde esta guía</span></li></ul>
+        </div>
+        <label class="mt-4 flex cursor-pointer items-center gap-2 rounded-lg border-2 border-primary/40 bg-red-50/40 px-3 py-2.5 text-sm font-medium"><input type="checkbox" class="chk" checked />Incluir en la eliminación</label>
+      </template>
+
+      <!-- ficha: bloqueada -->
+      <template id="fichaBlk">
+        <div class="flex items-start justify-between">
+          <div class="flex items-center gap-3">
+            <div class="grid h-10 w-10 place-items-center rounded-xl bg-red-50 text-red-700"><i data-lucide="lock" class="h-5 w-5"></i></div>
+            <div><p class="font-mono text-lg font-semibold leading-tight">879672653115</p><p class="text-xs text-muted-foreground">Paquete · copia 1 de 2</p></div>
+          </div>
+          <button class="go rounded-md p-1.5 hover:bg-muted" data-go="D2x"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <div class="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-900">
+          <p class="font-semibold">No se puede eliminar todavía</p>
+          <p class="mt-1"><b>Por qué:</b> tiene una devolución activa (Devuelto a FedEx).</p>
+          <p class="mt-1"><b>Cómo arreglarlo:</b> deshaz la devolución y vuelve a buscar la guía.</p>
+          <button class="mt-3 inline-flex w-full items-center justify-center gap-1.5 rounded-md border border-red-200 bg-white py-2 text-sm font-medium text-red-700">Ir a Devoluciones<i data-lucide="arrow-up-right" class="h-4 w-4"></i></button>
+        </div>
+        <div class="mt-3 grid grid-cols-2 gap-2 text-xs">
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Consolidado</p><p class="font-mono font-medium">305828730901</p></div>
+          <div class="rounded-lg bg-muted/50 p-2"><p class="text-muted-foreground">Sucursal</p><p class="font-medium">Cabo San Lucas</p></div>
+        </div>
+        <div class="mt-3 rounded-xl border p-3">
+          <p class="text-sm font-semibold">Últimos movimientos</p>
+          <ol class="mt-2 space-y-1.5 border-l pl-3 text-sm">
+            <li><span class="text-xs text-muted-foreground">12/11 10:05</span> · Devuelto a FedEx</li>
+            <li><span class="text-xs text-muted-foreground">10/11 18:22</span> · Recibido en bodega Cabo</li>
+          </ol>
+        </div>
+      </template>
+
+      <div data-s="D2x" class="dview"></div>
+      <div data-s="D2t" class="dview"></div>
+      <div data-s="D2" class="dview"></div>
+      <div data-s="D2c" class="dview"></div>
+      <div data-s="D2b" class="dview"></div>
+
+      <!-- D3 confirmar -->
+      <div data-s="D3" class="relative">
+        <div class="space-y-3 px-6 py-5 opacity-40"><div class="h-8 w-96 rounded bg-muted"></div><div class="h-40 rounded-xl border"></div><div class="h-20 rounded-xl border"></div></div>
+        <div class="fixed inset-0 z-50 bg-black/30"></div>
+        <aside class="fixed right-0 top-0 z-50 flex h-screen w-[440px] flex-col border-l bg-white shadow-2xl">
+          <div class="flex items-center justify-between border-b px-5 py-4">
+            <div><h3 class="text-base font-semibold">Eliminar 2 registros</h3><p class="text-xs text-muted-foreground">Queda respaldo en el Historial</p></div>
+            <button class="go rounded-md p-1.5 hover:bg-muted" data-go="D2"><i data-lucide="x" class="h-4 w-4"></i></button>
+          </div>
+          <div class="flex-1 space-y-5 overflow-y-auto px-5 py-5">
+            <div class="space-y-2">
+              <div class="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm"><span class="font-mono">879672653115</span><span class="text-xs text-muted-foreground">Paquete · Cabo</span></div>
+              <div class="flex items-center justify-between rounded-lg bg-muted/60 px-3 py-2 text-sm"><span class="font-mono">385117013495</span><span class="text-xs text-muted-foreground">Carga F2 · Hermosillo</span></div>
+            </div>
+            <div>
+              <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Qué pasa</p>
+              <ul class="space-y-1.5 text-sm">
+                <li class="flex gap-2"><i data-lucide="trash-2" class="mt-0.5 h-4 w-4 text-primary"></i>Se borran 2 guías con 31 eventos, 1 pago y 1 cierre.</li>
+                <li class="flex gap-2"><i data-lucide="truck" class="mt-0.5 h-4 w-4 text-muted-foreground"></i>Las 2 salidas a ruta <b>se quedan</b>; solo pierden estas guías.</li>
+                <li class="flex gap-2"><i data-lucide="wallet" class="mt-0.5 h-4 w-4 text-amber-600"></i>El ingreso de $122.00 se anula.</li>
+              </ul>
+            </div>
+            <div>
+              <p class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Motivo</p>
+              <div class="flex flex-wrap gap-2">
+                <button class="chip sel rounded-full border px-3 py-1.5 text-sm">Guía duplicada</button>
+                <button class="chip rounded-full border px-3 py-1.5 text-sm">Se subió por error</button>
+                <button class="chip rounded-full border px-3 py-1.5 text-sm">Va en otro consolidado</button>
+                <button class="chip rounded-full border px-3 py-1.5 text-sm">Otro…</button>
+              </div>
+              <textarea class="mt-2 h-16 w-full rounded-md border p-2 text-sm" placeholder="Detalle opcional">Se subió en el F2 y en el master</textarea>
+            </div>
+          </div>
+          <div class="border-t p-5">
+            <button class="go flex w-full items-center justify-center gap-2 rounded-md bg-primary py-2.5 text-sm font-semibold text-white" data-go="D4"><i data-lucide="trash-2" class="h-4 w-4"></i>Sí, eliminar 2 registros</button>
+          </div>
+        </aside>
+      </div>
+
+      <!-- D4 listo -->
+      <div data-s="D4" class="space-y-4 px-6 py-5">
+        <div class="flex items-center gap-4 rounded-xl border border-emerald-200 bg-emerald-50 px-5 py-4">
+          <i data-lucide="check-circle-2" class="h-7 w-7 text-emerald-600"></i>
+          <div class="flex-1"><p class="font-semibold text-emerald-900">Se eliminaron 2 registros</p><p class="text-sm text-emerald-800">Ingreso anulado: $122.00 · respaldo guardado en el Historial.</p></div>
+          <button class="rounded-md border border-emerald-300 bg-white px-3 py-1.5 text-sm font-medium text-emerald-800">Ver en Historial</button>
+          <button class="go rounded-md bg-emerald-600 px-3 py-1.5 text-sm font-medium text-white" data-go="D1">Buscar otras guías</button>
+        </div>
+        <p class="text-sm text-muted-foreground">La guía bloqueada <span class="font-mono">879672653115</span> (copia 1) sigue pendiente hasta que deshagas su devolución.</p>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+  const STATES = {
+    A: [["A1","Vacía"],["A2","Resultados"],["A3","Confirmar"],["A4","Listo"]],
+    B: [["B1","1 · Pegar"],["B2","2 · Revisar"],["B3","3 · Confirmar"],["B4","Listo"]],
+    C: [["C1","Ficha"],["C2","Confirmar"]],
+    D: [["D1","Vacía"],["D1c","Escaneando"],["D1b","Pegar de Excel"],["D1d","Muchas guías"],["D1e","Ver lista"],["D2x","Resultados"],["D2t","Filtro Tipo"],["D2","Ficha paquete"],["D2c","Ficha carga F2"],["D2b","Ficha bloqueada"],["D3","Confirmar"],["D4","Listo"]],
+  };
+  // Arma las vistas de A + C: lista a la izquierda, ficha a la derecha.
+  // ── Escáner en el cuerpo ──
+  const MANY = ["880162227252","880136982383","384978172770","384978128649","385532198660","385477787099","879912345001","879912345002","879912345003","879912345004","879912345005","879912345006","879912345007","879912345008","879912345009","879912345010","879912345011","879912345012","879912345013","879912345014","879912345015","879912345016","879912345017","879912345018","879912345019","879912345020","879912345021","879912345022","879912345023","879912345024","879912345025","879912345026","879912345027","879912345028","879912345029","879912345030","879912345031","879912345032","879672653115","385117013495","000000000001"];
+  const chip = (g, extra = "") => `<span class="inline-flex items-center gap-1 rounded-md bg-white px-2 py-0.5 font-mono text-xs ring-1 ring-border ${extra}">${g}<i data-lucide="x" class="h-3 w-3 text-muted-foreground"></i></span>`;
+  function scanner(mode) {
+    const n = mode === "empty" ? 0 : mode === "scan" ? 3 : mode === "paste" ? 3 : 41;
+    const last = mode === "scan" ? ["000000000001","385117013495","879672653115"] : MANY.slice(-6).reverse();
+    const tray = n === 0 || mode === "paste" ? "" : `
+      <div class="flex items-center gap-2 border-t bg-muted/30 px-4 py-2.5">
+        <span class="shrink-0 text-xs font-medium text-muted-foreground">Últimas:</span>
+        <div class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
+          ${last.map((g, i) => chip(g, i === 0 && mode === "scan" ? "!bg-emerald-50 text-emerald-800 !ring-2 !ring-emerald-400" : "")).join("")}
+          ${n > last.length ? `<span class="shrink-0 text-xs text-muted-foreground">+${n - last.length} más</span>` : ""}
+        </div>
+        <button class="go shrink-0 text-xs font-medium text-primary hover:underline" data-go="D1e">Ver las ${n}</button>
+      </div>`;
+    const count = n === 0 ? "" : `<button class="go inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-muted px-3 text-sm font-medium hover:bg-muted/70" data-go="D1e"><i data-lucide="list" class="h-4 w-4"></i>${n} guías<i data-lucide="chevron-down" class="h-3.5 w-3.5"></i></button>
+        <button class="grid h-9 w-9 place-items-center rounded-md text-muted-foreground hover:bg-muted" title="Vaciar lista"><i data-lucide="eraser" class="h-4 w-4"></i></button>`;
+    return `
+    <div class="rounded-xl border bg-white shadow-sm ${mode === "list" || mode === "paste" ? "rounded-b-none" : ""}">
+      <div class="flex items-center gap-3 p-3">
+        <span class="grid h-11 w-11 shrink-0 place-items-center rounded-lg bg-red-50 text-primary"><i data-lucide="scan-barcode" class="h-5 w-5"></i></span>
+        <input class="h-11 min-w-0 flex-1 rounded-md border-2 border-primary/30 px-3 text-base outline-none ring-4 ring-primary/10 focus:border-primary" placeholder="Escanea con la pistola o pega guías desde Excel…" ${mode === "paste" ? 'value="879672653115  385117013495  000000000001  Total general …"' : ""} />
+        ${count}
+        <button class="go inline-flex h-11 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-5 text-sm font-semibold text-white ${n === 0 ? "opacity-40" : ""}" data-go="D2x"><i data-lucide="search" class="h-4 w-4"></i>Buscar</button>
+      </div>
+      ${tray}
+    </div>`;
+  }
+  const PASTE = `
+    <div class="rounded-b-xl border border-t-0 bg-white p-4 shadow-sm">
+      <div class="flex items-center justify-between"><p class="text-sm font-semibold">Pegaste 42 renglones</p><span class="text-xs text-muted-foreground">Revisa antes de agregar</span></div>
+      <ul class="mt-3 grid grid-cols-3 gap-3 text-sm">
+        <li class="rounded-lg bg-emerald-50 p-3"><p class="text-2xl font-semibold text-emerald-700">38</p><p class="text-emerald-800">guías nuevas</p></li>
+        <li class="rounded-lg bg-muted p-3"><p class="text-2xl font-semibold">3</p><p class="text-muted-foreground">venían repetidas — se agregan una vez</p></li>
+        <li class="rounded-lg bg-amber-50 p-3"><p class="text-2xl font-semibold text-amber-700">1</p><p class="text-amber-800">no parece guía: <span class="font-mono text-xs">Total general</span> — se ignora</p></li>
+      </ul>
+      <div class="mt-4 flex justify-end gap-2"><button class="rounded-md border px-3 py-2 text-sm">Cancelar</button><button class="go rounded-md bg-primary px-4 py-2 text-sm font-semibold text-white" data-go="D1d">Agregar 38 a la lista</button></div>
+    </div>`;
+  const LIST = `
+    <div class="rounded-b-xl border border-t-0 bg-white shadow-sm">
+      <div class="flex items-center gap-2 border-b px-4 py-2.5">
+        <p class="text-sm font-semibold">41 guías en la lista</p>
+        <div class="relative ml-4 w-64"><i data-lucide="search" class="absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground"></i><input class="h-8 w-full rounded-md border pl-8 text-xs" placeholder="Buscar en la lista…" /></div>
+        <button class="ml-auto inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs hover:bg-muted"><i data-lucide="copy" class="h-3.5 w-3.5"></i>Copiar todas</button>
+        <button class="inline-flex items-center gap-1.5 rounded-md px-2 py-1 text-xs text-red-700 hover:bg-red-50"><i data-lucide="eraser" class="h-3.5 w-3.5"></i>Vaciar</button>
+        <button class="go rounded-md p-1 hover:bg-muted" data-go="D1d"><i data-lucide="chevron-up" class="h-4 w-4"></i></button>
+      </div>
+      <div class="grid max-h-56 grid-cols-6 gap-1.5 overflow-y-auto p-4">${MANY.map(g => chip(g, "justify-between")).join("")}</div>
+    </div>`;
+  const TIPS = `
+    <div class="mx-auto mt-10 grid max-w-3xl grid-cols-3 gap-3 text-sm">
+      <div class="rounded-xl border p-4"><i data-lucide="scan-line" class="h-5 w-5 text-primary"></i><p class="mt-2 font-medium">Con pistola</p><p class="text-xs text-muted-foreground">Cada lectura se suma a la lista. Las repetidas se ignoran solas.</p></div>
+      <div class="rounded-xl border p-4"><i data-lucide="clipboard-paste" class="h-5 w-5 text-primary"></i><p class="mt-2 font-medium">Desde Excel</p><p class="text-xs text-muted-foreground">Pega la columna completa; antes de agregar te decimos qué venía mal.</p></div>
+      <div class="rounded-xl border p-4"><i data-lucide="mouse-pointer-click" class="h-5 w-5 text-primary"></i><p class="mt-2 font-medium">Revisa y borra</p><p class="text-xs text-muted-foreground">Clic en una guía para ver su ficha. Nada se borra sin confirmar.</p></div>
+    </div>`;
+  const FEED = `
+    <div class="mt-3 flex items-center gap-3 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-sm text-emerald-900"><i data-lucide="check-circle-2" class="h-4 w-4 text-emerald-600"></i><span><span class="font-mono font-semibold">000000000001</span> agregada · llevas <b>3</b></span><span class="ml-auto text-xs">Enter dos veces o “Buscar” para buscar</span></div>
+    <div class="mt-2 flex items-center gap-3 rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm text-amber-900"><i data-lucide="repeat" class="h-4 w-4 text-amber-600"></i><span><span class="font-mono font-semibold">385117013495</span> ya estaba en la lista — no se agregó otra vez</span></div>`;
+  const SCANVIEW = { D1: scanner("empty") + TIPS, D1c: scanner("scan") + FEED, D1b: scanner("paste") + PASTE, D1d: scanner("many"), D1e: scanner("list") + LIST };
+  document.querySelectorAll(".scanview").forEach(v => { v.className = "scanview px-6 py-5"; v.innerHTML = SCANVIEW[v.dataset.s]; });
+  // Resultados: el escáner se compacta en una línea
+  const COLLAPSED = `
+    <div class="flex flex-wrap items-center gap-2 rounded-xl border bg-white px-3 py-2.5 shadow-sm">
+      <span class="grid h-8 w-8 place-items-center rounded-lg bg-red-50 text-primary"><i data-lucide="scan-barcode" class="h-4 w-4"></i></span>
+      <span class="text-sm">Buscaste <b>3 guías</b></span>
+      <span class="mx-1 h-5 w-px bg-border"></span>
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2.5 py-0.5 text-sm font-medium text-emerald-700"><i data-lucide="check-circle-2" class="h-3.5 w-3.5"></i>2 se pueden eliminar</span>
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-sm font-medium text-red-700"><i data-lucide="lock" class="h-3.5 w-3.5"></i>1 bloqueada</span>
+      <span class="inline-flex items-center gap-1.5 rounded-full bg-amber-50 px-2.5 py-0.5 text-sm font-medium text-amber-700"><i data-lucide="search-x" class="h-3.5 w-3.5"></i>1 no encontrada</span>
+      <button class="go ml-auto inline-flex items-center gap-1.5 rounded-md border px-3 py-1.5 text-sm font-medium hover:bg-muted" data-go="D1e"><i data-lucide="plus" class="h-4 w-4"></i>Agregar o quitar guías</button>
+      <button class="go inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-sm text-muted-foreground hover:bg-muted" data-go="D1">Nueva búsqueda</button>
+    </div>`;
+
+  const FICHA = { D2: "fichaPkg", D2c: "fichaF2", D2b: "fichaBlk" };
+  const ACTIVE = { D2: ".row-a", D2c: ".row-b", D2b: ".row-c" };
+  document.querySelectorAll(".dview").forEach(v => {
+    const st = v.dataset.s, f = FICHA[st];
+    v.innerHTML = `
+      <div class="flex items-start">
+        <div class="min-w-0 flex-1 space-y-4 px-6 py-5 pb-36">${document.getElementById("dList").innerHTML}</div>
+        ${f ? `<aside class="sticky top-[113px] h-[calc(100vh-113px)] w-[400px] shrink-0 overflow-y-auto border-l bg-white p-5">${document.getElementById(f).innerHTML}</aside>` : ""}
+      </div>
+      <div class="fixed bottom-24 left-[calc(15rem+1.5rem)] ${f ? "right-[calc(400px+1.5rem)]" : "right-6"} z-40 flex items-center gap-4 rounded-xl border bg-neutral-900 px-5 py-3 text-white shadow-2xl">
+        <span class="min-w-0 truncate text-sm"><b>2 seleccionadas</b> <span class="text-white/60">· 1 paquete · 1 guía de carga · $122.00 de ingreso se anula</span></span>
+        <button class="ml-auto whitespace-nowrap rounded-md px-3 py-2 text-sm text-white/70 hover:bg-white/10">Quitar selección</button>
+        <button class="go inline-flex shrink-0 items-center gap-2 whitespace-nowrap rounded-md bg-primary px-4 py-2 text-sm font-semibold hover:bg-primary/90" data-go="D3"><i data-lucide="trash-2" class="h-4 w-4"></i>Eliminar 2</button>
+      </div>`;
+    v.querySelectorAll(".collapsedScan").forEach(c => c.outerHTML = COLLAPSED);
+    if (st === "D2t") v.querySelectorAll(".row-b").forEach(r => r.remove());
+    if (ACTIVE[st]) v.querySelector(ACTIVE[st]).classList.add("bg-red-50/60", "ring-2", "ring-inset", "ring-primary/50");
+    v.querySelectorAll("[data-open]").forEach(r => r.addEventListener("click", () => show(r.dataset.open)));
+  });
+  let prop = "A";
+  function show(state) {
+    document.querySelectorAll("[data-s]").forEach(e => e.classList.toggle("on", e.dataset.s === state));
+    document.querySelectorAll("#stateBar .stb").forEach(b => {
+      const on = b.dataset.st === state;
+      b.classList.toggle("bg-primary", on); b.classList.toggle("text-white", on);
+    });
+    if (prop === "D") {
+      document.getElementById("tipoPop").style.display = state === "D2t" ? "block" : "none";
+      document.getElementById("tipoSel").style.display = state === "D2t" ? "inline-flex" : "none";
+      document.getElementById("tipoChip").classList.toggle("border-solid", state === "D2t");
+    }
+    if (prop === "B") {
+      const n = Number(state[1]);
+      document.querySelectorAll("#stepper .st").forEach(li => {
+        const i = Number(li.dataset.i), dot = li.querySelector("span");
+        dot.className = "grid h-7 w-7 place-items-center rounded-full border text-xs font-semibold " +
+          (i < n ? "bg-emerald-500 border-emerald-500 text-white" : i === n ? "bg-primary border-primary text-white" : "bg-white text-muted-foreground");
+        li.classList.toggle("font-semibold", i === n);
+      });
+    }
+  }
+  function setProp(p) {
+    prop = p;
+    document.querySelectorAll("[data-p]").forEach(e => e.classList.toggle("on", e.dataset.p === p));
+    ["A","B","C","D"].forEach(x => { const a = document.getElementById("act"+x); a.style.display = x === p ? "flex" : "none"; });
+    document.querySelectorAll(".prop").forEach(b => b.classList.toggle("bg-primary", b.dataset.prop === p));
+    const bar = document.getElementById("stateBar");
+    bar.innerHTML = '<span class="px-2 font-semibold text-muted-foreground">ESTADO</span>' +
+      STATES[p].map(([k,l]) => `<button class="stb whitespace-nowrap rounded-full px-3 py-1.5" data-st="${k}">${l}</button>`).join("");
+    bar.querySelectorAll(".stb").forEach(b => b.onclick = () => show(b.dataset.st));
+    show(STATES[p][p === "A" ? 1 : 0][0]);
+  }
+  document.querySelectorAll(".prop").forEach(b => b.onclick = () => setProp(b.dataset.prop));
+  document.querySelectorAll(".go").forEach(b => b.addEventListener("click", e => { e.preventDefault(); show(b.dataset.go); }));
+  document.querySelectorAll(".chip").forEach(c => c.onclick = () => { c.parentElement.querySelectorAll(".chip").forEach(x => x.classList.remove("sel")); c.classList.add("sel"); });
+  setProp(location.hash === "#ac" ? "D" : "A");
+  lucide.createIcons();
+</script>
+</body>
+</html>

@@ -1,0 +1,475 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Eliminar paquetes — PMY App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  // Mismos tokens que styles/globals.css de app-pmy (tema claro).
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+        colors: {
+          border: "hsl(0 0% 89.8%)",
+          input: "hsl(0 0% 89.8%)",
+          ring: "hsl(0 0% 3.9%)",
+          background: "hsl(0 0% 100%)",
+          foreground: "hsl(20 14.3% 4.1%)",
+          primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+          secondary: { DEFAULT: "hsl(39 100% 50%)", foreground: "hsl(24 9.8% 10%)" },
+          destructive: { DEFAULT: "hsl(0 84.2% 60.2%)", foreground: "hsl(0 0% 98%)" },
+          muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+          accent: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 9%)" },
+          card: { DEFAULT: "hsl(0 0% 100%)", foreground: "hsl(0 0% 3.9%)" },
+          sidebar: {
+            DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)",
+            primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)",
+          },
+        },
+        borderRadius: { lg: "0.5rem", md: "calc(0.5rem - 2px)", sm: "calc(0.5rem - 4px)" },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  .scroll-soft::-webkit-scrollbar { width: 6px; } .scroll-soft::-webkit-scrollbar-thumb { background: hsl(26 33% 85%); border-radius: 9999px; }
+  [data-view] { display: none; } [data-view].on { display: block; }
+  .chk { appearance: none; width: 16px; height: 16px; border: 1px solid hsl(0 0% 3.9%); border-radius: 4px; display: inline-grid; place-content: center; cursor: pointer; }
+  .chk:checked { background: hsl(0 72% 51%); border-color: hsl(0 72% 51%); }
+  .chk:checked::after { content: ""; width: 9px; height: 5px; border-left: 2px solid white; border-bottom: 2px solid white; transform: rotate(-45deg) translate(1px,-1px); }
+  .chk:disabled { opacity: .4; cursor: not-allowed; }
+  i[data-lucide] { display: inline-flex; }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<!-- Selector de estados del mockup (no es parte de la pantalla) -->
+<div class="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button class="state rounded-full px-3 py-1.5" data-go="empty">1 · Vacía</button>
+  <button class="state rounded-full px-3 py-1.5" data-go="results">2 · Resultados</button>
+  <button class="state rounded-full px-3 py-1.5" data-go="confirm">3 · Confirmar</button>
+  <button class="state rounded-full px-3 py-1.5" data-go="done">4 · Resultado</button>
+  <button class="state rounded-full px-3 py-1.5" data-go="history">5 · Historial</button>
+  <button class="state rounded-full px-3 py-1.5" data-go="snapshot">6 · Datos guardados</button>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- ═════════ Sidebar (AppSidebar) ═════════ -->
+  <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="flex size-14 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10">
+        <img src="../../../../app-pmy/public/logo-app.png" alt="PMY App" class="size-full object-contain" />
+      </div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.7.0</span></div>
+    </div>
+    <nav class="scroll-soft mt-3 flex-1 space-y-4 overflow-y-auto px-2 text-sm">
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">General</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="home" class="h-4 w-4"></i>Inicio</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Dashboard</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Operaciones</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="package-open" class="h-4 w-4"></i>Desembarques</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="warehouse" class="h-4 w-4"></i>Inventarios</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="truck" class="h-4 w-4"></i>Salidas a ruta</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="clipboard-check" class="h-4 w-4"></i>Cierres de ruta</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="undo-2" class="h-4 w-4"></i>Devoluciones</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="package-search" class="h-4 w-4"></i>Envíos</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Finanzas</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="wallet" class="h-4 w-4"></i>Ingresos</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="receipt" class="h-4 w-4"></i>Gastos</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Administración</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="building-2" class="h-4 w-4"></i>Sucursales</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="shield-check" class="h-4 w-4"></i>Auditoría</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 hover:bg-sidebar-accent/40"><i data-lucide="settings" class="h-4 w-4"></i>Configuración</a>
+      </div>
+    </nav>
+    <div class="flex items-center gap-2 border-t border-sidebar-border p-3">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-sidebar-primary text-xs font-semibold text-white">JL</div>
+      <div class="grid text-xs leading-tight"><span class="font-medium">Javier Laris</span><span class="text-muted-foreground">superadmin</span></div>
+    </div>
+  </aside>
+
+  <!-- ═════════ Contenido (SidebarInset) ═════════ -->
+  <main class="min-w-0 flex-1">
+    <!-- Header sticky único (AppLayout + OperationHeader) -->
+    <header class="sticky top-0 z-30 border-b border-border/60 bg-background/80 shadow-sm backdrop-blur-md">
+      <div class="flex flex-wrap items-center gap-x-3 gap-y-2 px-3 py-2.5 md:px-6 md:py-3 2xl:flex-nowrap">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <span class="hidden h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-sm ring-1 ring-primary/20 sm:grid">
+            <i data-lucide="package-x" class="h-5 w-5"></i>
+          </span>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <h1 class="truncate text-base font-semibold tracking-tight md:text-lg" id="hTitle">Eliminar paquetes</h1>
+              <span class="inline-flex items-center gap-1 rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-medium text-red-700 ring-1 ring-inset ring-red-600/20"><i data-lucide="shield-alert" class="h-3 w-3"></i>Superadmin</span>
+            </div>
+            <div class="mt-0.5 flex items-center gap-x-2 text-xs text-muted-foreground md:text-sm">
+              <span class="hidden truncate sm:inline" id="hDesc">Borra paquetes o guías de carga (F2) y todo lo que depende de ellos</span>
+              <span aria-hidden class="hidden text-muted-foreground/40 sm:inline">•</span>
+              <span class="inline-flex items-center gap-1 font-medium text-foreground"><i data-lucide="map-pin" class="h-3.5 w-3.5 text-primary"></i>Todas las sucursales</span>
+            </div>
+          </div>
+        </div>
+        <!-- Acciones / filtros (OperationHeader.actions) -->
+        <div class="order-last flex w-full flex-wrap items-center justify-end gap-2 2xl:order-none 2xl:w-auto 2xl:flex-nowrap" id="hActions">
+          <div class="inline-flex h-9 items-center rounded-md border bg-muted p-1 text-sm" data-actions="search">
+            <button class="rounded-sm bg-background px-3 py-1 font-medium shadow-sm">Todos</button>
+            <button class="rounded-sm px-3 py-1 text-muted-foreground">Paquetes</button>
+            <button class="rounded-sm px-3 py-1 text-muted-foreground">Guías de carga F2</button>
+          </div>
+          <button class="inline-flex h-9 w-[200px] items-center justify-between rounded-md border bg-background px-3 text-sm" data-actions="search">
+            <span class="flex items-center gap-2"><i data-lucide="building-2" class="h-4 w-4 text-muted-foreground"></i>Todas las sucursales</span><i data-lucide="chevrons-up-down" class="h-4 w-4 opacity-50"></i>
+          </button>
+          <button class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted" data-go="history" data-actions="search">
+            <i data-lucide="history" class="h-4 w-4"></i>Historial
+          </button>
+          <button class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm font-medium hover:bg-muted" data-go="empty" data-actions="history" style="display:none">
+            <i data-lucide="arrow-left" class="h-4 w-4"></i>Volver a eliminar
+          </button>
+          <div class="relative" data-actions="history" style="display:none">
+            <i data-lucide="search" class="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"></i>
+            <input class="h-9 w-[220px] rounded-md border bg-background pl-8 pr-3 text-sm" placeholder="Buscar guía o consolidado…" />
+          </div>
+          <button class="inline-flex h-9 items-center gap-2 rounded-md border bg-background px-3 text-sm" data-actions="history" style="display:none">
+            <i data-lucide="calendar" class="h-4 w-4 text-muted-foreground"></i>01/12/2026 – 09/12/2026
+          </button>
+        </div>
+        <span class="mx-0.5 hidden h-6 w-px bg-border 2xl:block"></span>
+        <div class="flex shrink-0 items-center gap-1 md:gap-2">
+          <button class="grid h-9 w-9 place-items-center rounded-full text-red-600 hover:bg-muted"><i data-lucide="search" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"><i data-lucide="plus" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full text-amber-600 ring-1 ring-amber-200 hover:bg-amber-100"><i data-lucide="gauge" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full bg-muted"><i data-lucide="wrench" class="h-5 w-5"></i></button>
+          <button class="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"><i data-lucide="bell" class="h-5 w-5"></i></button>
+        </div>
+      </div>
+    </header>
+
+    <div class="space-y-4 px-4 pb-24 pt-3 md:px-6 md:pt-4">
+
+      <!-- ═════════ Búsqueda (estados 1-4) ═════════ -->
+      <section data-view="search" class="space-y-4">
+        <div class="grid gap-4 lg:grid-cols-[minmax(0,420px)_1fr]">
+          <div class="rounded-xl border bg-card p-4">
+            <label class="text-sm font-medium">Guías a buscar</label>
+            <p class="mt-0.5 text-xs text-muted-foreground">Una por línea o separadas por coma. Puedes pegar desde Excel.</p>
+            <textarea id="guias" rows="5" class="mt-2 w-full resize-y rounded-md border bg-background px-3 py-2 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring/20" placeholder="385578335630&#10;399812047766"></textarea>
+            <div class="mt-3 flex items-center justify-between">
+              <span class="text-xs text-muted-foreground" id="guiasCount">0 guías</span>
+              <div class="flex gap-2">
+                <button class="inline-flex h-9 items-center rounded-md px-3 text-sm hover:bg-muted" data-go="empty">Limpiar</button>
+                <button class="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground hover:bg-primary/90" data-go="results"><i data-lucide="search" class="h-4 w-4"></i>Buscar</button>
+              </div>
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-4" id="metrics">
+            <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Guías buscadas</div><div class="mt-1 text-xl font-semibold" data-m="buscadas">—</div></div>
+            <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Registros encontrados</div><div class="mt-1 text-xl font-semibold" data-m="encontrados">—</div></div>
+            <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Bloqueados</div><div class="mt-1 text-xl font-semibold" data-m="bloq">—</div></div>
+            <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">No encontradas</div><div class="mt-1 text-xl font-semibold" data-m="nf">—</div></div>
+          </div>
+        </div>
+
+        <!-- Vacía -->
+        <div data-sub="empty" class="flex flex-col items-center justify-center gap-2 rounded-xl border border-dashed py-16 text-center">
+          <i data-lucide="package-search" class="h-8 w-8 text-muted-foreground"></i>
+          <p class="text-sm font-medium">Pega las guías y presiona Buscar</p>
+          <p class="max-w-md text-xs text-muted-foreground">Verás cada registro que coincide (paquete o guía de carga), con todo lo que depende de él, antes de eliminar nada.</p>
+        </div>
+
+        <!-- Resultados -->
+        <div data-sub="results" class="space-y-3">
+          <div class="flex items-start gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">
+            <i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i>
+            <div>La guía <span class="font-mono font-medium">385578335630</span> aparece <strong>2 veces</strong> (como guía de carga y como paquete). Elige cuál registro eliminar.
+              <div class="mt-1 text-amber-700">No encontradas: <span class="font-mono">794617730021</span></div>
+            </div>
+          </div>
+
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <label class="flex items-center gap-2 text-sm text-muted-foreground"><input type="checkbox" class="chk" id="selAll" />Seleccionar todos los que se pueden eliminar</label>
+            <button id="btnDelete" class="inline-flex h-9 items-center gap-2 rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground hover:bg-destructive/90 disabled:opacity-50" data-go="confirm">
+              <i data-lucide="trash-2" class="h-4 w-4"></i><span>Eliminar seleccionados (1)</span>
+            </button>
+          </div>
+
+          <div class="overflow-x-auto rounded-xl border">
+            <table class="w-full border-collapse text-sm">
+              <thead>
+                <tr class="bg-muted/50 text-left">
+                  <th class="w-10 px-3 py-2"></th>
+                  <th class="w-8 px-1 py-2"></th>
+                  <th class="px-3 py-2 font-medium">Tipo</th>
+                  <th class="px-3 py-2 font-medium">Guía</th>
+                  <th class="px-3 py-2 font-medium">Consolidado</th>
+                  <th class="px-3 py-2 font-medium">Sucursal</th>
+                  <th class="px-3 py-2 font-medium">Estatus</th>
+                  <th class="px-3 py-2 font-medium">Alta</th>
+                  <th class="px-3 py-2 font-medium">Depende de él</th>
+                </tr>
+              </thead>
+              <tbody id="rows"></tbody>
+            </table>
+          </div>
+          <p class="text-xs text-muted-foreground">Se elimina el registro y todo lo que depende de él. Su ingreso se anula (no se borra) y todo queda respaldado en el Historial.</p>
+        </div>
+
+        <!-- Resultado -->
+        <div data-sub="done" class="space-y-3">
+          <div class="flex items-start gap-2 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+            <i data-lucide="check-circle-2" class="mt-0.5 h-4 w-4 shrink-0"></i>
+            <div><strong>2 de 3</strong> registros eliminados. Se respaldaron en el Historial. <button class="font-medium underline" data-go="history">Ver historial</button></div>
+          </div>
+          <div class="overflow-x-auto rounded-xl border">
+            <table class="w-full border-collapse text-sm">
+              <thead><tr class="bg-muted/50 text-left">
+                <th class="px-3 py-2 font-medium">Resultado</th><th class="px-3 py-2 font-medium">Tipo</th><th class="px-3 py-2 font-medium">Guía</th><th class="px-3 py-2 font-medium">Qué se borró</th>
+              </tr></thead>
+              <tbody>
+                <tr class="border-t"><td class="px-3 py-2"><span class="inline-flex items-center gap-1 text-emerald-700"><i data-lucide="check" class="h-4 w-4"></i>Eliminado</span></td><td class="px-3 py-2"><span class="whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">Carga F2</span></td><td class="px-3 py-2 font-mono text-xs">385578335630</td><td class="px-3 py-2 text-muted-foreground">1 salida a ruta · 4 eventos · 1 renglón de cierre</td></tr>
+                <tr class="border-t"><td class="px-3 py-2"><span class="inline-flex items-center gap-1 text-emerald-700"><i data-lucide="check" class="h-4 w-4"></i>Eliminado</span></td><td class="px-3 py-2"><span class="whitespace-nowrap rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Paquete</span></td><td class="px-3 py-2 font-mono text-xs">399812047766</td><td class="px-3 py-2 text-muted-foreground">6 eventos · 1 inventario · ingreso $64.00 anulado</td></tr>
+                <tr class="border-t"><td class="px-3 py-2"><span class="inline-flex items-center gap-1 text-red-600"><i data-lucide="x" class="h-4 w-4"></i>No se eliminó</span></td><td class="px-3 py-2"><span class="whitespace-nowrap rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Paquete</span></td><td class="px-3 py-2 font-mono text-xs">399812051140</td><td class="px-3 py-2 text-red-600">Se registró una devolución mientras lo revisabas. Deshazla primero.</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="flex justify-end"><button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted" data-go="empty"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Nueva búsqueda</button></div>
+        </div>
+      </section>
+
+      <!-- ═════════ Historial ═════════ -->
+      <section data-view="history" class="space-y-3">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Eliminados en el periodo</div><div class="mt-1 text-xl font-semibold">14</div></div>
+          <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Paquetes</div><div class="mt-1 text-xl font-semibold">9</div></div>
+          <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Guías de carga F2</div><div class="mt-1 text-xl font-semibold">5</div></div>
+          <div class="rounded-xl border bg-card p-4"><div class="text-xs text-muted-foreground">Ingresos anulados</div><div class="mt-1 text-xl font-semibold text-amber-600">$576.00</div></div>
+        </div>
+        <div class="overflow-x-auto rounded-xl border">
+          <table class="w-full border-collapse text-sm">
+            <thead><tr class="bg-muted/50 text-left">
+              <th class="px-3 py-2 font-medium">Fecha</th><th class="px-3 py-2 font-medium">Tipo</th><th class="px-3 py-2 font-medium">Guía</th><th class="px-3 py-2 font-medium">Consolidado</th><th class="px-3 py-2 font-medium">Sucursal</th><th class="px-3 py-2 font-medium">Eliminó</th><th class="px-3 py-2 font-medium">Motivo</th><th class="px-3 py-2"></th>
+            </tr></thead>
+            <tbody id="histRows"></tbody>
+          </table>
+        </div>
+        <div class="flex items-center justify-between text-sm text-muted-foreground">
+          <span>Mostrando 1–6 de 14</span>
+          <div class="flex gap-1"><button class="h-8 rounded-md border px-3">Anterior</button><button class="h-8 rounded-md border bg-muted px-3 font-medium text-foreground">1</button><button class="h-8 rounded-md border px-3">2</button><button class="h-8 rounded-md border px-3">3</button><button class="h-8 rounded-md border px-3">Siguiente</button></div>
+        </div>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- ═════════ Diálogo: confirmar eliminación ═════════ -->
+<div id="dlgConfirm" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-black/80"></div>
+  <div class="absolute left-1/2 top-1/2 w-[calc(100%-2rem)] max-w-lg -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-lg">
+    <button class="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100" data-go="results"><i data-lucide="x" class="h-4 w-4"></i></button>
+    <div class="flex items-center gap-2 text-lg font-semibold"><i data-lucide="trash-2" class="h-5 w-5 text-destructive"></i>Eliminar 2 registros</div>
+    <p class="mt-1 text-sm text-muted-foreground">Esto no se puede deshacer desde la app. Todo queda respaldado en el Historial.</p>
+
+    <div class="mt-4 space-y-2 text-sm">
+      <div class="grid grid-cols-3 gap-2">
+        <div class="rounded-lg border px-3 py-2"><div class="text-xs text-muted-foreground">Paquetes</div><div class="text-lg font-semibold">1</div></div>
+        <div class="rounded-lg border px-3 py-2"><div class="text-xs text-muted-foreground">Guías de carga</div><div class="text-lg font-semibold">1</div></div>
+        <div class="rounded-lg border px-3 py-2"><div class="text-xs text-muted-foreground">Ingreso anulado</div><div class="text-lg font-semibold text-rose-600">$64.00</div></div>
+      </div>
+      <div class="rounded-lg border">
+        <div class="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground">También se borra</div>
+        <ul class="divide-y">
+          <li class="flex justify-between px-3 py-1.5"><span>Registros en salida a ruta</span><span class="font-medium">1</span></li>
+          <li class="flex justify-between px-3 py-1.5"><span>Eventos de estatus</span><span class="font-medium">10</span></li>
+          <li class="flex justify-between px-3 py-1.5"><span>Renglones de cierre de ruta</span><span class="font-medium">1</span></li>
+          <li class="flex justify-between px-3 py-1.5"><span>Inventarios</span><span class="font-medium">1</span></li>
+        </ul>
+      </div>
+      <p class="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-amber-800"><i data-lucide="alert-triangle" class="mt-0.5 h-4 w-4 shrink-0"></i><span><span class="font-mono">385578335630</span> está en la salida <span class="font-mono">SAL-CSL-0212-03</span> (Ruta 3, 02/12). La salida se queda; solo pierde esta guía.</span></p>
+
+      <div class="space-y-1.5 pt-1">
+        <label class="text-sm font-medium">Motivo <span class="text-destructive">*</span></label>
+        <textarea id="motivo" rows="2" class="w-full rounded-md border px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-ring/20" placeholder="Ej. Guía duplicada: se subió en el F2 y en el master">Guía duplicada: se subió en el F2 y en el master del 02/12</textarea>
+        <p class="text-xs text-muted-foreground">Mínimo 10 caracteres.</p>
+      </div>
+      <div class="space-y-1.5">
+        <label class="text-sm font-medium">Escribe <span class="font-mono font-semibold">ELIMINAR</span> para confirmar</label>
+        <input id="confirmTxt" class="h-9 w-full rounded-md border px-3 font-mono text-sm focus:outline-none focus:ring-2 focus:ring-ring/20" />
+      </div>
+    </div>
+
+    <div class="mt-6 flex justify-end gap-2">
+      <button class="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted" data-go="results">Cancelar</button>
+      <button id="btnConfirm" class="inline-flex h-9 items-center gap-2 rounded-md bg-destructive px-4 text-sm font-medium text-destructive-foreground disabled:opacity-50" disabled data-go="done"><i data-lucide="trash-2" class="h-4 w-4"></i>Eliminar 2 registros</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═════════ Diálogo: datos guardados (snapshot) ═════════ -->
+<div id="dlgSnap" class="fixed inset-0 z-50 hidden">
+  <div class="absolute inset-0 bg-black/80"></div>
+  <div class="absolute left-1/2 top-1/2 max-h-[90vh] w-[calc(100%-2rem)] max-w-3xl -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-lg border bg-background p-6 shadow-lg">
+    <button class="absolute right-4 top-4 rounded-sm opacity-70 hover:opacity-100" data-go="history"><i data-lucide="x" class="h-4 w-4"></i></button>
+    <div class="flex items-center gap-2 text-lg font-semibold"><i data-lucide="archive" class="h-5 w-5"></i>Datos guardados · <span class="font-mono">385578335630</span></div>
+    <p class="mt-1 text-sm text-muted-foreground">Eliminado el 09/12/2026 14:32 por Javier Laris · Motivo: Guía duplicada: se subió en el F2 y en el master del 02/12</p>
+
+    <div class="mt-4 inline-flex h-9 items-center rounded-md bg-muted p-1 text-sm">
+      <button class="rounded-sm bg-background px-3 py-1 font-medium shadow-sm">Guía de carga</button>
+      <button class="rounded-sm px-3 py-1 text-muted-foreground">Salida a ruta (1)</button>
+      <button class="rounded-sm px-3 py-1 text-muted-foreground">Eventos (4)</button>
+      <button class="rounded-sm px-3 py-1 text-muted-foreground">Cierre (1)</button>
+    </div>
+    <div class="mt-3 overflow-hidden rounded-xl border">
+      <table class="w-full text-sm">
+        <tbody class="divide-y">
+          <tr><td class="w-48 bg-muted/40 px-3 py-1.5 text-muted-foreground">id</td><td class="px-3 py-1.5 font-mono text-xs">52f1e2ac-bc4a-41b9-94a8-fb559bb0dab3</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">trackingNumber</td><td class="px-3 py-1.5 font-mono text-xs">385578335630</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">consolidatedId</td><td class="px-3 py-1.5 font-mono text-xs">d07e9a51-3c1f-4b8e-a0f2-6e91c4b2a7d3</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">chargeId</td><td class="px-3 py-1.5 font-mono text-xs">a1c84e02-77b9-4d3a-9e5f-02d6c8e1b4f9</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">status</td><td class="px-3 py-1.5">en_ruta</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">recipientName</td><td class="px-3 py-1.5">HOTEL MARINA FIESTA</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">recipientAddress</td><td class="px-3 py-1.5">MARINA LOTE 37 Y 38, CENTRO</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">recipientZip</td><td class="px-3 py-1.5">23450</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">commitDateTime</td><td class="px-3 py-1.5">2026-12-03 18:00:00</td></tr>
+          <tr><td class="bg-muted/40 px-3 py-1.5 text-muted-foreground">createdAt</td><td class="px-3 py-1.5">2026-12-02 08:14:51</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="mt-6 flex justify-between gap-2">
+      <button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm font-medium hover:bg-muted"><i data-lucide="copy" class="h-4 w-4"></i>Copiar JSON</button>
+      <button class="inline-flex h-9 items-center rounded-md border px-4 text-sm font-medium hover:bg-muted" data-go="history">Cerrar</button>
+    </div>
+  </div>
+</div>
+
+<script>
+const ROWS = [
+  { sel: true, tipo: "carga", guia: "385578335630", cons: "305834290335", suc: "Cabo San Lucas", st: ["En ruta", "bg-purple-50 text-purple-700 ring-purple-700/10"], alta: "02/12/2026",
+    deps: "1 salida · 4 eventos · 1 cierre", detail: [
+      ["truck", "Salida a ruta", "SAL-CSL-0212-03 · Ruta 3 · Chofer: Luis Ramírez · 02/12/2026 09:40"],
+      ["clipboard-check", "Cierre de ruta", "02/12/2026 19:05 · renglón de la guía (no se borra el cierre)"],
+      ["activity", "Eventos de estatus", "4 (último: En ruta · 02/12 09:41)"],
+      ["wallet", "Ingreso", "Ninguno (la carga cobra por la F2, no por guía)"] ] },
+  { sel: false, tipo: "paquete", guia: "385578335630", cons: "305834290335", suc: "Cabo San Lucas", st: ["En bodega", "bg-blue-50 text-blue-700 ring-blue-700/10"], alta: "01/12/2026",
+    deps: "6 eventos · 1 ingreso", detail: [
+      ["activity", "Eventos de estatus", "6 (último: En bodega · 01/12 17:20)"],
+      ["wallet", "Ingreso", "$64.00 · 01/12/2026 → se ANULA"],
+      ["warehouse", "Inventario", "INV-CSL-0112 · 01/12/2026"] ] },
+  { sel: true, tipo: "paquete", guia: "399812047766", cons: "305834290335", suc: "Cabo San Lucas", st: ["Pendiente", "bg-yellow-50 text-yellow-700 ring-yellow-600/20"], alta: "02/12/2026",
+    deps: "6 eventos · 1 inventario · 1 ingreso", detail: [
+      ["activity", "Eventos de estatus", "6 (último: Pendiente · 02/12 11:02)"],
+      ["warehouse", "Inventario", "INV-CSL-0212 · 02/12/2026"],
+      ["wallet", "Ingreso", "$64.00 · 02/12/2026 → se ANULA"] ] },
+  { block: "Tiene devolución registrada (DEV-CSL-0503 · 05/12). Deshazla primero desde Devoluciones.", tipo: "paquete", guia: "399812051140", cons: "305831118802", suc: "Cabo San Lucas", st: ["Devuelto a FedEx", "bg-red-50 text-red-700 ring-red-600/20"], alta: "28/11/2026", deps: "1 devolución" },
+];
+const HIST = [
+  ["09/12/2026 14:32", "carga", "385578335630", "305834290335", "Cabo San Lucas", "Javier Laris", "Guía duplicada: se subió en el F2 y en el master del 02/12"],
+  ["09/12/2026 14:32", "paquete", "399812047766", "305834290335", "Cabo San Lucas", "Javier Laris", "Guía duplicada: se subió en el F2 y en el master del 02/12"],
+  ["08/12/2026 10:15", "paquete", "394420018833", "305829904415", "Hermosillo", "Javier Laris", "Escaneada en consolidado equivocado, la volvió a subir FedEx"],
+  ["06/12/2026 18:47", "carga", "385570021947", "305827763390", "Obregón", "Javier Laris", "F2 cargada dos veces por error de red"],
+  ["04/12/2026 09:03", "paquete", "397711230456", "305825519870", "Cabo San Lucas", "Javier Laris", "Paquete de prueba"],
+  ["02/12/2026 16:20", "paquete", "396600118274", "305823307761", "Navojoa", "Javier Laris", "Guía no pertenece a la sucursal, FedEx la reasignó"],
+];
+const tipoBadge = (t) => t === "carga"
+  ? '<span class="whitespace-nowrap rounded-md bg-amber-50 px-2 py-0.5 text-xs font-medium text-amber-800 ring-1 ring-inset ring-amber-600/20">Carga F2</span>'
+  : '<span class="whitespace-nowrap rounded-md bg-blue-50 px-2 py-0.5 text-xs font-medium text-blue-700 ring-1 ring-inset ring-blue-700/10">Paquete</span>';
+
+function renderRows() {
+  const tb = document.getElementById("rows"); tb.innerHTML = "";
+  ROWS.forEach((r, i) => {
+    const tr = document.createElement("tr");
+    tr.className = "border-t " + (r.block ? "bg-muted/30" : r.sel ? "bg-red-50/40" : "");
+    tr.innerHTML = `
+      <td class="px-3 py-2"><input type="checkbox" class="chk" data-i="${i}" ${r.sel ? "checked" : ""} ${r.block ? "disabled" : ""}></td>
+      <td class="px-1 py-2">${r.detail ? `<button class="grid h-6 w-6 place-items-center rounded hover:bg-muted" data-exp="${i}"><i data-lucide="chevron-right" class="h-4 w-4 transition-transform ${r.open ? "rotate-90" : ""}"></i></button>` : ""}</td>
+      <td class="px-3 py-2">${tipoBadge(r.tipo)}</td>
+      <td class="px-3 py-2 font-mono text-xs">${r.guia}</td>
+      <td class="px-3 py-2 font-mono text-xs">${r.cons}</td>
+      <td class="whitespace-nowrap px-3 py-2">${r.suc}</td>
+      <td class="px-3 py-2"><span class="inline-flex rounded-md px-2 py-0.5 text-xs font-medium ring-1 ring-inset ${r.st[1]}">${r.st[0]}</span></td>
+      <td class="px-3 py-2 text-muted-foreground">${r.alta}</td>
+      <td class="px-3 py-2">${r.block
+        ? `<span class="inline-flex items-center gap-1 text-xs font-medium text-red-600"><i data-lucide="lock" class="h-3.5 w-3.5"></i>${r.block}</span>`
+        : `<span class="text-muted-foreground">${r.deps}</span>`}</td>`;
+    tb.appendChild(tr);
+    if (r.detail && r.open) {
+      const d = document.createElement("tr");
+      d.className = "border-t bg-muted/20";
+      d.innerHTML = `<td></td><td></td><td colspan="7" class="px-3 py-2"><div class="grid gap-1.5 sm:grid-cols-2">${r.detail.map(([ic, k, v]) =>
+        `<div class="flex items-start gap-2 rounded-lg border bg-background px-3 py-2"><i data-lucide="${ic}" class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"></i><div><div class="text-xs text-muted-foreground">${k}</div><div class="text-sm">${v}</div></div></div>`).join("")}</div></td>`;
+      tb.appendChild(d);
+    }
+  });
+  const n = ROWS.filter((r) => r.sel).length;
+  const b = document.getElementById("btnDelete");
+  b.querySelector("span").textContent = `Eliminar seleccionados (${n})`;
+  b.disabled = n === 0;
+  lucide.createIcons();
+}
+document.getElementById("rows").addEventListener("click", (e) => {
+  const c = e.target.closest("[data-i]"); if (c) { ROWS[+c.dataset.i].sel = c.checked; renderRows(); return; }
+  const x = e.target.closest("[data-exp]"); if (x) { const r = ROWS[+x.dataset.exp]; r.open = !r.open; renderRows(); }
+});
+document.getElementById("selAll").addEventListener("change", (e) => { ROWS.forEach((r) => { if (!r.block) r.sel = e.target.checked; }); renderRows(); });
+
+function renderHist() {
+  document.getElementById("histRows").innerHTML = HIST.map((h) => `
+    <tr class="border-t">
+      <td class="whitespace-nowrap px-3 py-2 text-muted-foreground">${h[0]}</td>
+      <td class="px-3 py-2">${tipoBadge(h[1])}</td>
+      <td class="px-3 py-2 font-mono text-xs">${h[2]}</td>
+      <td class="px-3 py-2 font-mono text-xs">${h[3]}</td>
+      <td class="px-3 py-2">${h[4]}</td>
+      <td class="whitespace-nowrap px-3 py-2">${h[5]}</td>
+      <td class="max-w-[320px] truncate px-3 py-2 text-muted-foreground" title="${h[6]}">${h[6]}</td>
+      <td class="px-3 py-2 text-right"><button class="inline-flex h-8 items-center gap-1.5 whitespace-nowrap rounded-md px-2 text-xs font-medium hover:bg-muted" data-go="snapshot"><i data-lucide="archive" class="h-3.5 w-3.5"></i>Datos guardados</button></td>
+    </tr>`).join("");
+}
+
+const guias = document.getElementById("guias"), confirmTxt = document.getElementById("confirmTxt"), btnConfirm = document.getElementById("btnConfirm");
+const countGuias = () => { const n = guias.value.split(/[\s,]+/).filter(Boolean).length; document.getElementById("guiasCount").textContent = `${n} guía${n === 1 ? "" : "s"}`; };
+guias.addEventListener("input", countGuias);
+confirmTxt.addEventListener("input", () => { btnConfirm.disabled = confirmTxt.value.trim() !== "ELIMINAR"; });
+
+function go(state) {
+  const isHist = state === "history" || state === "snapshot";
+  document.querySelector('[data-view="search"]').classList.toggle("on", !isHist);
+  document.querySelector('[data-view="history"]').classList.toggle("on", isHist);
+  document.querySelectorAll('[data-actions="search"]').forEach((el) => (el.style.display = isHist ? "none" : ""));
+  document.querySelectorAll('[data-actions="history"]').forEach((el) => (el.style.display = isHist ? "" : "none"));
+  document.getElementById("hTitle").textContent = isHist ? "Historial de paquetes eliminados" : "Eliminar paquetes";
+  document.getElementById("hDesc").textContent = isHist ? "Quién eliminó qué, cuándo y por qué, con el respaldo de cada registro" : "Borra paquetes o guías de carga (F2) y todo lo que depende de ellos";
+  const sub = state === "empty" ? "empty" : state === "done" ? "done" : "results";
+  document.querySelectorAll("[data-sub]").forEach((el) => (el.style.display = el.dataset.sub === sub ? "" : "none"));
+  if (state === "empty") { guias.value = ""; } else if (!isHist) { guias.value = "385578335630\n399812047766\n399812051140\n794617730021"; }
+  countGuias();
+  const m = state === "empty" ? ["—", "—", "—", "—"] : ["4", "4", "1", "1"];
+  ["buscadas", "encontrados", "bloq", "nf"].forEach((k, i) => (document.querySelector(`[data-m="${k}"]`).textContent = m[i]));
+  if (state === "results" || state === "confirm") { ROWS[2].sel = true; ROWS[0].sel = true; ROWS[0].open = true; renderRows(); }
+  document.getElementById("dlgConfirm").classList.toggle("hidden", state !== "confirm");
+  document.getElementById("dlgSnap").classList.toggle("hidden", state !== "snapshot");
+  if (state === "confirm") { confirmTxt.value = ""; btnConfirm.disabled = true; }
+  document.querySelectorAll(".state").forEach((b) => b.classList.toggle("bg-primary", b.dataset.go === state) || b.classList.toggle("text-white", b.dataset.go === state));
+  document.querySelectorAll(".state").forEach((b) => { b.classList.toggle("text-white", b.dataset.go === state); });
+  location.hash = state;
+  lucide.createIcons();
+}
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g && !g.disabled) { e.preventDefault(); go(g.dataset.go); } });
+renderRows(); renderHist();
+go((location.hash || "#results").slice(1));
+</script>
+</body>
+</html>
