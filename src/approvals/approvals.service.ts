@@ -200,6 +200,8 @@ export class ApprovalsService {
 
     // Valida y calcula el impacto (si no se puede, el mensaje sale de aquí).
     const impact = await this.consolidatedActions.impact(type, targetId, payload);
+    const deletionProblem = ConsolidatedActionsService.deletionProblem(impact, payload);
+    if (deletionProblem) throw new BadRequestException(deletionProblem);
     const pending = await this.repo.findOne({ where: { targetKey: impact.targetKey, status: 'pendiente' } });
     if (pending) throw new BadRequestException('Ya hay una solicitud pendiente para este consolidado.');
 
@@ -384,6 +386,7 @@ export class ApprovalsService {
       impactAfter: result.impactAfter as any,
       resultSummary: result.summary as any,
     });
+    if (result.deletionLog) await this.consolidatedActions.notifyDeleted(result.deletionLog, actor).catch(() => undefined);
     this.auditLog(
       actor,
       { ...r, approverName: actor.name ?? r.approverName },

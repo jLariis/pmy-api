@@ -7,6 +7,9 @@ import { toHermosilloDateString } from 'src/common/utils';
 import { ConsolidatedFamilyLoader, familyKey } from './consolidated-family.loader';
 import { ConsolidatedActionsExecutor } from './consolidated-actions.executor';
 import { randomUUID } from 'crypto';
+import { PackageDeletionLog } from 'src/entities/package-deletion-log.entity';
+import { resolutionError, type DevolutionResolution } from 'src/package-deletion/consolidated-deletion.rules';
+import { ConsolidatedDeletionPreview, ConsolidatedDeletionService, ConsolidatedScope } from 'src/package-deletion/consolidated-deletion.service';
 import {
   planChangeDate,
   planChangeSubsidiary,
@@ -31,6 +34,8 @@ export interface ConsolidatedActionPayload {
   destConsNumber?: string;
   /** Si se crea carga nueva: ¿es de 1.5 ton? */
   isHalfTon?: boolean;
+  /** Borrar: qué pasa con cada devolución activa (mover a donde vive la guía o borrarla). */
+  devolutions?: Record<string, DevolutionResolution>;
 }
 
 /** Impacto que ve quien pide y quien autoriza (antes → después). */
@@ -51,6 +56,8 @@ export interface ConsolidatedImpact {
   change: { from: string; to: string } | null;
   /** Sucursal cuyo supervisor autoriza (destino en cambio de sucursal). */
   approverSubsidiaryId: string;
+  /** Borrar: qué se borra definitivamente, qué se conserva y si algo lo bloquea. */
+  deletion?: ConsolidatedDeletionPreview;
 }
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
@@ -73,7 +80,13 @@ export class ConsolidatedActionsService {
     private readonly loader: ConsolidatedFamilyLoader,
     private readonly executor: ConsolidatedActionsExecutor,
     private readonly holidays: HolidaysService,
+    private readonly deletion: ConsolidatedDeletionService,
   ) {}
+
+  /** Borrar: el id elegido con todas sus guías, más las guías activas de la familia ya cargadas. */
+  private deletionScope(targetId: string, f: ConsolidatedFamily): ConsolidatedScope {
+    return { consolidatedId: targetId, extraShipmentIds: f.shipments.map((s) => s.id), extraChargeShipmentIds: f.chargeShipments.map((s) => s.id) };
+  }
 
   static actionLabel(type: ApprovalType): string {
     return ACTION_LABEL[type] ?? 'modificar';
@@ -253,20 +266,39 @@ export class ConsolidatedActionsService {
     const { family: f, siblings } = this.scope(type, targetId, await this.loader.load(targetId));
     await this.validate(type, f, payload);
     const built = await this.buildPlan(type, f, payload);
-    return this.toImpact(type, targetId, f, built, siblings);
+    const impact = this.toImpact(type, targetId, f, built, siblings);
+    if (type === 'delete_consolidado') impact.deletion = await this.deletion.preview(this.deletionScope(targetId, f));
+    return impact;
+  }
+
+  /** Borrar: error si falta decidir (o es inválido) qué pasa con alguna devolución activa. */
+  static deletionProblem(impact: ConsolidatedImpact, payload: ConsolidatedActionPayload = {}): string | null {
+    return impact.deletion ? resolutionError(impact.deletion.devolutions, payload.devolutions ?? {}) : null;
+  }
+
+  /** Avisa en la campana del borrado definitivo (después de la transacción). */
+  notifyDeleted(log: PackageDeletionLog, actor: { userId: string; name?: string }) {
+    return this.deletion.notifyDeleted(log, actor);
   }
 
   /** Aplica la solicitud autorizada en UNA transacción. Si algo falla, no cambia nada. */
   async execute(
     req: ApprovalRequest,
     actor: { userId: string; name?: string },
-  ): Promise<{ impactAfter: ConsolidatedImpact; summary: PlanSummary }> {
+  ): Promise<{ impactAfter: ConsolidatedImpact; summary: PlanSummary; deletionLog?: PackageDeletionLog }> {
     return this.dataSource.transaction(async (manager) => {
       const payload: ConsolidatedActionPayload = req.payload ?? {};
       const { family: f, siblings } = this.scope(req.type, req.targetId, await this.loader.load(req.targetId, manager));
       await this.validate(req.type, f, payload, manager);
       const built = await this.buildPlan(req.type, f, payload, manager, actor.userId ?? null);
       const reasonBase = `${ConsolidatedActionsService.actionLabel(req.type)} consolidado ${f.consNumber}`;
+      if (req.type === 'delete_consolidado') {
+        // Borrado DEFINITIVO con respaldo (ya no se da de baja con active = 0).
+        const impactAfter = this.toImpact(req.type, req.targetId, f, built, siblings);
+        impactAfter.deletion = await this.deletion.preview(this.deletionScope(req.targetId, f), manager);
+        const deletionLog = await this.deletion.deleteInTransaction(manager, this.deletionScope(req.targetId, f), req.justification?.trim() || 'Sin motivo', actor, payload.devolutions ?? {});
+        return { impactAfter, summary: built.plan.summary, deletionLog };
+      }
       await this.executor.apply(manager, built.plan, {
         requestId: req.id,
         action: req.type,

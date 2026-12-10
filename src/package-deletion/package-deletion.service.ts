@@ -365,7 +365,7 @@ export class PackageDeletionService {
 
   // ───────────────────────── Historial ─────────────────────────
 
-  async history(filters: { from?: string; to?: string; q?: string; page?: number; limit?: number }) {
+  async history(filters: { from?: string; to?: string; q?: string; type?: string; page?: number; limit?: number }) {
     const limit = Math.min(Math.max(Number(filters.limit) || 25, 1), 200);
     const page = Math.max(Number(filters.page) || 1, 1);
     const qb = this.logRepo
@@ -377,12 +377,15 @@ export class PackageDeletionService {
       .orderBy('l.createdAt', 'DESC');
     if (filters.from) qb.andWhere('l.createdAt >= :from', { from: `${filters.from} 00:00:00` });
     if (filters.to) qb.andWhere('l.createdAt < DATE_ADD(:to, INTERVAL 1 DAY)', { to: `${filters.to} 00:00:00` });
+    const types = String(filters.type ?? '').split(',').map((x) => x.trim()).filter((x) => ['shipment', 'charge_shipment', 'consolidated'].includes(x));
+    if (types.length) qb.andWhere('l.packageType IN (:...types)', { types });
     if (filters.q?.trim()) qb.andWhere('(l.trackingNumber LIKE :q OR l.consNumber LIKE :q)', { q: `%${filters.q.trim()}%` });
 
     const totalsRow = await qb
       .clone()
       .select("SUM(l.packageType = 'shipment')", 'shipments')
       .addSelect("SUM(l.packageType = 'charge_shipment')", 'chargeShipments')
+      .addSelect("SUM(l.packageType = 'consolidated')", 'consolidated')
       .addSelect("SUM(COALESCE(JSON_EXTRACT(l.summary, '$.annulledAmount'), 0))", 'annulledAmount')
       .addSelect('COUNT(*)', 'total')
       .orderBy()
@@ -396,6 +399,7 @@ export class PackageDeletionService {
       totals: {
         shipments: num(totalsRow?.shipments),
         chargeShipments: num(totalsRow?.chargeShipments),
+        consolidated: num(totalsRow?.consolidated),
         annulledAmount: Math.round(num(totalsRow?.annulledAmount) * 100) / 100,
       },
     };
