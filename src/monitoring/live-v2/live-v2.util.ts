@@ -118,3 +118,58 @@ export function paceStopsPerHour(arrivalsMs: number[]): number | null {
   if (hrs < 0.25) return null;
   return Math.round(((arrivalsMs.length - 1) / hrs) * 10) / 10;
 }
+
+/** Resultado final ya guardado en shipment_status (entrega/DEX) de una guía. */
+export interface DbFinal { status: string; at: string; exceptionCode: string | null }
+
+export interface ResolvedPackage {
+  /** Estatus que cuenta PARA ESTA RUTA (un DEX de un intento anterior no cuenta). */
+  status: string;
+  statusAt: string | null;
+  /** Código FedEx del DEX (08, 03…); null si no es DEX o no se conoce. */
+  exceptionCode: string | null;
+  /** Resultado de un intento ANTERIOR a esta salida (guía que se volvió a mandar). */
+  previous: { status: string; exceptionCode: string | null; at: string } | null;
+}
+
+const cleanCode = (c: string | null | undefined) => {
+  const v = String(c ?? '').trim();
+  return v ? v : null;
+};
+
+/**
+ * Estatus de una guía para la ruta de hoy. FedEx (en vivo) manda sobre la BD;
+ * pero si ese resultado final es de ANTES de que saliera la ruta, es de un
+ * intento anterior (rezago que se volvió a mandar): para esta ruta sigue en
+ * ruta, y el intento anterior se guarda en `previous`.
+ */
+export function resolvePackage(
+  p: { status: string | null; fedexStatus: string | null; fedexExceptionCode?: string | null; lastScanAt: string | null },
+  startAt: number,
+  dbFinal?: DbFinal | null,
+): ResolvedPackage {
+  const candidate = norm(p.fedexStatus || p.status || '');
+  const fromDb = dbFinal && norm(dbFinal.status) === candidate ? dbFinal : null;
+  const at = fromDb?.at ?? p.lastScanAt ?? null;
+  const code = cleanCode(fromDb?.exceptionCode) ?? cleanCode(p.fedexExceptionCode);
+
+  if (FINAL.has(candidate) && at && Date.parse(at) < startAt) {
+    const db = norm(p.status || '');
+    return {
+      status: !db || FINAL.has(db) ? 'en_ruta' : db,
+      statusAt: null,
+      exceptionCode: null,
+      previous: { status: candidate, exceptionCode: DEX.has(candidate) ? code : null, at },
+    };
+  }
+  return {
+    status: candidate || 'desconocido',
+    statusAt: at,
+    exceptionCode: DEX.has(candidate) ? code : null,
+    previous: null,
+  };
+}
+
+/** Id estable de un evento final: el mismo venga de la BD o de FedEx en vivo (así no se duplica). */
+export const eventKey = (dispatchId: string, trackingNumber: string, status: string) =>
+  `${dispatchId}:${trackingNumber}:${norm(status)}`;

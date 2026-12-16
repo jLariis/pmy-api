@@ -9,6 +9,7 @@ import { PackageDispatchService } from 'src/package-dispatch/package-dispatch.se
 import { MonitoringService, stopKeyOf } from '../monitoring.service';
 import {
   FINAL, DEX, DELIVERED, arrivalByStop, paceStopsPerHour, filterOutlierCoords, haversineKm, estimateReturnMinutes, routePhase, stopStateOf, LatLng,
+  resolvePackage, eventKey, DbFinal,
 } from './live-v2.util';
 
 const TZ = 'America/Hermosillo';
@@ -128,7 +129,8 @@ export class MonitoringLiveV2Service {
       [...params, ...params],
     );
     return rows.map((r) => ({
-      id: String(r.id), at: new Date(r.at).toISOString(), status: String(r.status), exceptionCode: r.exceptionCode || null,
+      id: eventKey(String(r.dispatchId), String(r.trackingNumber), String(r.status)),
+      at: new Date(r.at).toISOString(), status: String(r.status).toLowerCase(), exceptionCode: String(r.exceptionCode ?? '').trim() || null,
       dispatchId: String(r.dispatchId), trackingNumber: String(r.trackingNumber), isCharge: !!Number(r.isCharge),
       recipientName: r.recipientName ?? null, recipientAddress: r.recipientAddress ?? null, stopKey: stopKeyOf(r),
     }));
@@ -193,23 +195,26 @@ export class MonitoringLiveV2Service {
       const startAt = new Date(live.startTime || live.createdAt).getTime();
       const evs = events.filter((e) => e.dispatchId === d.id);
       const arrivals = arrivalByStop(evs.map((e) => ({ stopKey: e.stopKey, status: e.status, at: Date.parse(e.at) })), startAt);
-      const lastFinalByTn = new Map<string, string>();
-      for (const e of evs) lastFinalByTn.set(e.trackingNumber, e.at);
+      const lastFinalByTn = new Map<string, DbFinal>();
+      for (const e of evs) lastFinalByTn.set(e.trackingNumber, { status: e.status, at: e.at, exceptionCode: e.exceptionCode });
       const coords = this.stopCoords(d.id, live.stops);
       const dayEnd = DateTime.fromISO(date, { zone: TZ }).endOf('day').toMillis();
 
       let stops = live.stops.map((s: any) => {
         const pkgs = s.packages.map((p: any) => {
-          const status = String(p.fedexStatus || p.status || '').toLowerCase();
+          // Un DEX/entrega de ANTES de esta salida es de un intento anterior: no cuenta hoy.
+          const r = resolvePackage(p, startAt, lastFinalByTn.get(p.trackingNumber));
           return {
-            trackingNumber: p.trackingNumber, status, isCharge: p.isCharge,
-            statusAt: lastFinalByTn.get(p.trackingNumber) ?? p.lastScanAt ?? null,
+            trackingNumber: p.trackingNumber, status: r.status, isCharge: p.isCharge,
+            statusAt: r.statusAt ?? (FINAL.has(r.status) ? null : p.lastScanAt ?? null),
+            exceptionCode: r.exceptionCode, previous: r.previous,
             commitDateTime: p.commitDateTime, payment: p.payment, recipientPhone: p.recipientPhone ?? null,
           };
         });
         const state = stopStateOf(pkgs.map((p: any) => p.status));
         // Si FedEx ya lo reporta resuelto pero aún no está en shipment_status, cae al último escaneo.
-        const arr = arrivals.get(s.stopKey) ?? (state !== 'pending' && s.lastScanAt ? Date.parse(s.lastScanAt) : null);
+        const resolvedAt = pkgs.map((p: any) => (FINAL.has(p.status) && p.statusAt ? Date.parse(p.statusAt) : 0)).reduce((m: number, x: number) => Math.max(m, x), 0);
+        const arr = arrivals.get(s.stopKey) ?? (state !== 'pending' && resolvedAt ? resolvedAt : null);
         const c = coords.get(s.stopKey);
         return {
           stopKey: s.stopKey, recipientName: s.recipientName, recipientAddress: s.recipientAddress, recipientZip: s.recipientZip,
@@ -269,15 +274,57 @@ export class MonitoringLiveV2Service {
   }
 
   /** Feed de actividad incremental: solo lo posterior a `since`. */
+  /**
+   * Resultados finales que FedEx ya reporta EN VIVO pero que todavía no están en
+   * shipment_status (la BD se llena con la sincronización): sin esto el feed se
+   * queda callado mientras el tablero ya muestra la entrega o el DEX. Usa la
+   * misma caché de 75 s de getLiveRouteStatus que el tablero.
+   */
+  private async liveFinalEvents(list: { id: string; startTime?: any; createdAt: any }[]): Promise<LiveV2Event[]> {
+    const limit = pLimit(3);
+    const out = await Promise.all(list.map((d) => limit(async () => {
+      const live: any = await this.monitoring.getLiveRouteStatus(d.id).catch(() => null);
+      if (!live) return [];
+      const startAt = new Date(live.startTime || live.createdAt).getTime();
+      const evs: LiveV2Event[] = [];
+      for (const st of live.stops ?? []) {
+        for (const p of st.packages ?? []) {
+          if (!p.fedexStatus) continue;
+          const r = resolvePackage(p, startAt);
+          if (!FINAL.has(r.status) || !r.statusAt) continue;
+          evs.push({
+            id: eventKey(d.id, p.trackingNumber, r.status), at: r.statusAt, status: r.status, exceptionCode: r.exceptionCode,
+            dispatchId: d.id, trackingNumber: p.trackingNumber, isCharge: !!p.isCharge,
+            recipientName: st.recipientName ?? null, recipientAddress: st.recipientAddress ?? null, stopKey: st.stopKey,
+          });
+        }
+      }
+      return evs;
+    })));
+    return out.flat();
+  }
+
   async getEvents(subsidiaryId: string, date: string, since?: string) {
     const list = await this.dispatches.findBySubsidiaryAndDate(subsidiaryId, date);
     const dayStart = this.dayStart(date);
     const sinceDate = since && !isNaN(Date.parse(since)) && Date.parse(since) > dayStart.getTime() ? new Date(since) : dayStart;
-    const createdById = new Map(list.map((d) => [d.id, new Date(d.startTime || d.createdAt).getTime()]));
-    const events = (await this.fetchFinalEvents(list.map((d) => d.id), sinceDate))
-      .filter((e) => Date.parse(e.at) > sinceDate.getTime() || !since)
-      .filter((e) => Date.parse(e.at) >= (createdById.get(e.dispatchId) ?? 0));
-    const contacts = await this.fetchContacts(list.map((d) => d.id), sinceDate);
-    return { serverTime: new Date().toISOString(), events: events.reverse().slice(0, 300), contacts };
+    const startById = new Map(list.map((d) => [d.id, new Date(d.startTime || d.createdAt).getTime()]));
+    const ids = list.map((d) => d.id);
+    const [dbEvents, liveEvents, contacts] = await Promise.all([
+      this.fetchFinalEvents(ids, sinceDate),
+      this.liveFinalEvents(list),
+      this.fetchContacts(ids, sinceDate),
+    ]);
+    // BD primero (misma clave → gana la BD); los de FedEx en vivo se mandan
+    // completos aunque sean anteriores a `since` (llegan tarde): el cliente
+    // descarta por id los que ya tiene.
+    const byId = new Map<string, LiveV2Event>();
+    for (const e of dbEvents) if (Date.parse(e.at) > sinceDate.getTime() || !since) byId.set(e.id, e);
+    for (const e of liveEvents) if (!byId.has(e.id)) byId.set(e.id, e);
+    const events = [...byId.values()]
+      .filter((e) => Date.parse(e.at) >= (startById.get(e.dispatchId) ?? 0))
+      .sort((x, y) => y.at.localeCompare(x.at));
+    return { serverTime: new Date().toISOString(), events: events.slice(0, 300), contacts };
   }
+
 }

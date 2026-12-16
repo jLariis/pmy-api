@@ -6,6 +6,8 @@ import {
   haversineKm,
   estimateReturnMinutes,
   paceStopsPerHour,
+  resolvePackage,
+  eventKey,
 } from './live-v2.util';
 
 const T = (hhmm: string) => new Date(`2026-12-13T${hhmm}:00Z`).getTime();
@@ -111,5 +113,34 @@ describe('live-v2.util', () => {
       expect(paceStopsPerHour([T('15:00')])).toBeNull();
       expect(paceStopsPerHour([T('15:00'), T('15:10')])).toBeNull();
     });
+  });
+});
+
+describe('resolvePackage', () => {
+  const start = T('15:40'); // la salida de hoy
+  it('un DEX de AYER (rezago que se volvió a mandar) no cuenta para la ruta de hoy', () => {
+    const r = resolvePackage({ status: 'en_ruta', fedexStatus: 'cliente_no_disponible', fedexExceptionCode: '08', lastScanAt: '2026-12-13T03:14:00.000Z' }, start);
+    expect(r.status).toBe('en_ruta');
+    expect(r.statusAt).toBeNull();
+    expect(r.previous).toEqual({ status: 'cliente_no_disponible', exceptionCode: '08', at: '2026-12-13T03:14:00.000Z' });
+  });
+  it('un DEX de hoy cuenta, con su código', () => {
+    const r = resolvePackage({ status: 'en_ruta', fedexStatus: 'direccion_incorrecta', fedexExceptionCode: '03', lastScanAt: '2026-12-13T17:10:00.000Z' }, start);
+    expect(r).toEqual({ status: 'direccion_incorrecta', statusAt: '2026-12-13T17:10:00.000Z', exceptionCode: '03', previous: null });
+  });
+  it('si la BD ya tiene ese mismo resultado, usa su hora y su código', () => {
+    const r = resolvePackage(
+      { status: 'cliente_no_disponible', fedexStatus: 'cliente_no_disponible', fedexExceptionCode: '', lastScanAt: '2026-12-13T18:00:00.000Z' },
+      start,
+      { status: 'cliente_no_disponible', at: '2026-12-13T17:55:00.000Z', exceptionCode: '08' },
+    );
+    expect(r.statusAt).toBe('2026-12-13T17:55:00.000Z');
+    expect(r.exceptionCode).toBe('08');
+  });
+  it('una entrega no lleva código de DEX', () => {
+    expect(resolvePackage({ status: 'entregado', fedexStatus: null, lastScanAt: '2026-12-13T18:00:00.000Z' }, start).exceptionCode).toBeNull();
+  });
+  it('el id del evento es el mismo venga de donde venga', () => {
+    expect(eventKey('d1', '123', 'Entregado')).toBe(eventKey('d1', '123', 'entregado'));
   });
 });

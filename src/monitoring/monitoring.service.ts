@@ -288,6 +288,8 @@ export class MonitoringService {
           isCharge: !!(s as any).isCharge,
           fedexStatus: f?.fedexStatus ?? null,
           fedexRaw: f?.fedexRaw ?? null,
+          /** Código de excepción de FedEx (08, 03…) del último evento — para decir QUÉ DEX fue. */
+          fedexExceptionCode: f?.exceptionCode || null,
           commitDateTime: s.commitDateTime ? new Date(s.commitDateTime).toISOString() : null,
           recipientPhone: (s as any).recipientPhone ?? null,
           hasScanToday,
