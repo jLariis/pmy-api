@@ -99,6 +99,8 @@ export const RBAC_PERMISSIONS: RbacPermissionDef[] = [
   { code: 'configuracion.sucursales', name: 'Configuración · Sucursales (operativa)', groupName: 'Sistema', roles: ['superadmin'] },
   { code: 'auditoria', name: 'Auditoría', groupName: 'Sistema', roles: ['superadmin'] },
   { code: 'monitoreoRutas', name: 'Monitoreo de Rutas (experimental)', groupName: 'Sistema', roles: ['superadmin'] },
+  // Monitoreo en vivo v2 (torre de control + carriles). SOLO superadmin: los endpoints además llevan SuperAdminGuard.
+  { code: 'monitoreoEnVivo', name: 'Monitoreo en vivo v2', groupName: 'Sistema', roles: ['superadmin'] },
   // Reportes (acceso POR reporte; el code = id del reporte en report-registry).
   // Default = mismos roles que la página Reportes; el superadmin restringe por rol.
   { code: 'reportes.pendientes', name: 'Reporte: Pendientes', groupName: 'Reportes', roles: ['admin', 'subadmin', 'superadmin', 'user'] },

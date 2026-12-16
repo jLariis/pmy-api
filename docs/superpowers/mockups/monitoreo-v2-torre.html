@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Monitoreo en vivo (Torre + Carriles) — PMY App</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="monitoreo-v2-data.js"></script>
+<script>
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+    colors: {
+      border: "hsl(0 0% 89.8%)", input: "hsl(0 0% 89.8%)", ring: "hsl(0 0% 3.9%)",
+      background: "hsl(0 0% 100%)", foreground: "hsl(20 14.3% 4.1%)",
+      primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+      secondary: { DEFAULT: "hsl(39 100% 50%)", foreground: "hsl(24 9.8% 10%)" },
+      muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+      sidebar: { DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)", primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)" },
+    },
+    borderRadius: { lg: "0.5rem", md: "calc(0.5rem - 2px)", sm: "calc(0.5rem - 4px)" },
+  } } };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  .scroll-soft::-webkit-scrollbar { width: 6px; height: 6px; } .scroll-soft::-webkit-scrollbar-thumb { background: hsl(26 33% 85%); border-radius: 9999px; }
+  i[data-lucide] { display: inline-flex; }
+  .leaflet-container { font-family: Inter, ui-sans-serif, system-ui; background: #eef0f2; }
+  .drv { width: 30px; height: 30px; border-radius: 9999px; background: var(--c); color: white; display: grid; place-items: center; border: 2px solid white; animation: pulse 2s infinite; }
+  .drv.idle { animation: none; outline: 3px solid #dc2626; outline-offset: 2px; }
+  .drv.stop { outline: 3px solid #16a34a; outline-offset: 2px; animation: none; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 60%, transparent); } 70% { box-shadow: 0 0 0 14px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .base { width: 26px; height: 26px; border-radius: 8px; background: hsl(0 72% 51%); color: #fff; display: grid; place-items: center; border: 2px solid white; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .flash { animation: flash 2.2s ease-out; } @keyframes flash { 0% { background: #fef9c3; } 100% { background: transparent; } }
+  .livedot { width: 8px; height: 8px; border-radius: 9999px; background: #16a34a; animation: pulse2 1.6s infinite; }
+  @keyframes pulse2 { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.6);} 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0);} 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0);} }
+  .gap { background: repeating-linear-gradient(45deg, rgba(220,38,38,.20) 0 6px, rgba(220,38,38,.06) 6px 12px); border: 1px dashed rgba(220,38,38,.6); }
+  .noclose { background: repeating-linear-gradient(45deg, rgba(217,119,6,.25) 0 6px, rgba(217,119,6,.08) 6px 12px); border: 1px dashed rgba(217,119,6,.8); }
+  .toast { animation: tin .25s ease-out; } @keyframes tin { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .row-sel { background: hsl(45 100% 96%) !important; box-shadow: inset 3px 0 0 hsl(39 100% 50%); }
+  input[type=range] { accent-color: hsl(0 72% 51%); }
+  #grip { cursor: ns-resize; }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<!-- Barra del MOCKUP (no es parte del diseño): reproduce los eventos reales del día -->
+<div class="fixed bottom-3 left-1/2 z-[2000] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button id="play" class="grid h-7 w-7 place-items-center rounded-full bg-muted hover:bg-muted/70"><i data-lucide="pause" class="h-3.5 w-3.5"></i></button>
+  <select id="speed" class="rounded-full border bg-white px-2 py-1"><option value="1">×1 real</option><option value="60" selected>×60</option><option value="300">×300</option></select>
+  <input id="scrub" type="range" class="w-48" />
+  <span id="clockLbl" class="w-12 font-mono font-semibold tabular-nums"></span>
+  <span class="pr-2 text-[11px] text-muted-foreground">Eventos reales · 13-dic · Bodega Obregon</span>
+</div>
+<div id="toasts" class="pointer-events-none fixed right-[350px] top-[80px] z-[1500] flex w-80 flex-col gap-2"></div>
+
+<div class="flex h-screen overflow-hidden">
+  <aside class="hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="flex size-14 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10"><img src="/logo-app.png" alt="PMY App" class="size-full object-contain" /></div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.7.0</span></div>
+    </div>
+    <nav class="scroll-soft mt-3 flex-1 space-y-4 overflow-y-auto px-2 text-sm">
+      <div><p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">General</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="home" class="h-4 w-4"></i>Inicio</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Dashboard</a></div>
+      <div><p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Operaciones</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="package-open" class="h-4 w-4"></i>Desembarques</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="truck" class="h-4 w-4"></i>Salidas a ruta</a>
+        <a class="flex items-center gap-2 rounded-md bg-sidebar-accent/40 px-2 py-1.5 font-medium"><i data-lucide="radar" class="h-4 w-4"></i>Monitoreo en vivo<span class="ml-auto rounded bg-sidebar-primary px-1.5 text-[10px] font-semibold text-white">v2</span></a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="lock" class="h-4 w-4"></i>Cierres de ruta</a></div>
+      <div><p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Sistema</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="settings" class="h-4 w-4"></i>Configuración</a></div>
+    </nav>
+    <div class="flex items-center gap-2 border-t border-sidebar-border p-3">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-sidebar-primary text-xs font-semibold text-white">JL</div>
+      <div class="grid text-xs leading-tight"><span class="font-medium">Javier Laris</span><span class="text-muted-foreground">superadmin</span></div>
+    </div>
+  </aside>
+
+  <main class="flex min-w-0 flex-1 flex-col">
+    <header class="z-[1000] shrink-0 border-b border-border/60 bg-background/80 shadow-sm backdrop-blur-md">
+      <div class="flex items-center gap-3 px-3 py-2.5 md:px-6 md:py-3">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-sm ring-1 ring-primary/20"><i data-lucide="radar" class="h-5 w-5"></i></span>
+        <div class="min-w-0 flex-1"><h1 class="text-lg font-semibold tracking-tight">Monitoreo en vivo</h1><p id="subtitle" class="truncate text-sm text-muted-foreground"></p></div>
+        <div class="hidden items-center gap-2 lg:flex">
+          <div class="relative">
+            <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"></i>
+            <input id="q" placeholder="Buscar guía o destinatario…" class="h-9 w-64 rounded-md border bg-white pl-8 pr-10 text-sm outline-none focus:ring-2 focus:ring-ring/20" />
+            <kbd class="absolute right-2 top-2 rounded border bg-muted px-1 text-[10px] text-muted-foreground">/</kbd>
+            <div id="qres" class="absolute left-0 right-0 top-10 z-50 hidden overflow-hidden rounded-md border bg-white shadow-lg"></div>
+          </div>
+          <button class="flex h-9 items-center gap-2 rounded-md border bg-white px-3 text-sm"><i data-lucide="building-2" class="h-4 w-4 text-muted-foreground"></i>Bodega Obregon<i data-lucide="chevron-down" class="h-4 w-4 text-muted-foreground"></i></button>
+          <button class="flex h-9 items-center gap-2 rounded-md border bg-white px-3 text-sm"><i data-lucide="calendar" class="h-4 w-4 text-muted-foreground"></i>13/12/2026</button>
+          <div class="flex h-9 items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 text-xs text-green-800"><span class="livedot"></span><span class="font-semibold">EN VIVO</span><span id="liveLbl" class="tabular-nums text-green-700"></span></div>
+        </div>
+        <button class="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"><i data-lucide="bell" class="h-5 w-5"></i></button>
+      </div>
+    </header>
+
+    <!-- MAPA (arriba) -->
+    <section class="relative min-h-0 flex-1">
+      <div id="map" class="absolute inset-0 z-0"></div>
+      <div class="absolute bottom-3 left-3 top-3 z-[500] flex w-80 flex-col gap-2">
+        <div id="kpi" class="rounded-xl border bg-white/95 p-3 shadow-md backdrop-blur"></div>
+        <div id="list" class="scroll-soft min-h-0 flex-1 space-y-2 overflow-y-auto pr-1"></div>
+      </div>
+      <div id="feedBox" class="absolute bottom-3 right-3 top-3 z-[500] flex w-80 flex-col overflow-hidden rounded-xl border bg-white/95 shadow-md backdrop-blur">
+        <div class="flex items-center gap-2 border-b px-3 py-2 text-sm font-semibold"><i data-lucide="activity" class="h-4 w-4 text-primary"></i>Actividad en vivo<span class="ml-auto text-[11px] font-normal text-muted-foreground">FedEx · cada 20 s</span></div>
+        <div id="feed" class="scroll-soft min-h-0 flex-1 overflow-y-auto"></div>
+      </div>
+      <div id="roadNote" class="absolute bottom-3 left-[344px] z-[500] rounded-md bg-white/90 px-2 py-1 text-[11px] text-muted-foreground shadow">Trazando recorrido por calles…</div>
+    </section>
+
+    <!-- DOCK de carriles / paradas (abajo, redimensionable) -->
+    <section id="dock" class="relative z-[600] flex shrink-0 flex-col border-t bg-white shadow-[0_-4px_12px_rgba(0,0,0,.06)]" style="height:300px">
+      <div id="grip" class="absolute -top-1.5 left-0 right-0 flex h-3 justify-center"><span class="mt-1 h-1 w-12 rounded-full bg-slate-300"></span></div>
+      <div class="flex shrink-0 items-center gap-2 border-b px-4 py-2">
+        <div class="flex rounded-md bg-muted p-0.5 text-sm">
+          <button data-dock="lanes" class="dtab flex items-center gap-1.5 rounded px-3 py-1"><i data-lucide="gantt-chart" class="h-4 w-4"></i>Carriles</button>
+          <button data-dock="stops" class="dtab flex items-center gap-1.5 rounded px-3 py-1"><i data-lucide="list" class="h-4 w-4"></i>Paradas y guías</button>
+        </div>
+        <span id="dockTitle" class="ml-2 truncate text-sm font-semibold"></span>
+        <div id="legend" class="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
+          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-green-600"></span>Entrega</span>
+          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-red-600"></span>DEX</span>
+          <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>Parcial</span>
+          <span class="flex items-center gap-1"><span class="gap inline-block h-2.5 w-4 rounded-sm"></span>Sin actividad &gt; 30 min</span>
+          <span class="flex items-center gap-1"><span class="noclose inline-block h-2.5 w-4 rounded-sm"></span>Terminó paradas, sin cierre</span>
+          <span class="flex items-center gap-1"><span class="inline-block h-0 w-4 border-t-2 border-dashed border-slate-400"></span>Proyección al cierre</span>
+        </div>
+        <button id="dockToggle" class="grid h-7 w-7 place-items-center rounded hover:bg-muted" title="Minimizar"><i data-lucide="chevrons-down" class="h-4 w-4"></i></button>
+      </div>
+      <div id="dockBody" class="scroll-soft min-h-0 flex-1 overflow-y-auto pb-14"></div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ══════════ Datos y utilidades ══════════ */
+const D = window.MON_DATA, OFF = 7 * 3600e3;                         // Hermosillo UTC-7 fijo
+const ms = s => Date.parse(s.replace(' ', 'T') + 'Z');
+const hm = t => new Date(t - OFF).toISOString().slice(11, 16);
+const dur = m => { m = Math.round(m); return m >= 60 ? `${Math.floor(m / 60)} h ${String(m % 60).padStart(2, '0')}` : `${m} min`; };
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tc = s => String(s || '').toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase()).trim();
+const DEX = new Set(['direccion_incorrecta', 'cliente_no_disponible', 'rechazado', 'devuelto_a_fedex', 'cambio_fecha_solicitado', 'empresa_cerrada']);
+const LBL = { entregado: 'Entregado', en_ruta: 'En ruta', en_bodega: 'En ruta · scan 44', pendiente: 'Pendiente', direccion_incorrecta: 'DEX03 · Dirección incorrecta', cliente_no_disponible: 'DEX08 · Cliente no disponible', devuelto_a_fedex: 'Devuelto a FedEx', rechazado: 'DEX07 · Rechazado' };
+const SC = { done: '#16a34a', dex: '#dc2626', partial: '#f59e0b', pending: '#94a3b8' };
+const SL = { done: 'Entregada', dex: 'DEX', partial: 'Parcial', pending: 'Pendiente' };
+const COLORS = ['#2563eb', '#d97706', '#7c3aed'];
+const BASE = [27.4863, -109.9408];
+const TOWN = { 'VILLA JUAREZ': [27.1290, -109.8380], 'PUEBLO YAQUI': [27.3530, -110.0280] };
+const DAY0 = ms('2026-12-13 15:00:00'), DAY1 = ms('2026-12-14 03:00:00');   // 08:00–20:00 HMO
+const isFinal = s => s === 'entregado' || DEX.has(s);
+const dist = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0] * Math.PI / 180));
+const truck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
+
+const R = D.routes.map((r, i) => {
+  r.i = i; r.color = COLORS[i]; r.c0 = ms(r.created); r.name = tc(r.rt);
+  r.closeT = r.closeDate ? ms(r.closeDate) : null;     // RouteClosure.closeDate = fin oficial de la ruta
+  const town = TOWN[r.rt.trim().toUpperCase()], g = new Map();
+  r.pk.forEach(p => {
+    if (town && (!p.ll || dist(p.ll, town) > 0.12)) {      // geocodificación real fuera de zona → aprox. en el poblado
+      const k = (p.nm + p.ad).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+      p.ll = [town[0] + ((k % 1000) / 1000 - .5) * .03, town[1] + ((Math.floor(k / 1000) % 1000) / 1000 - .5) * .03]; p.ap = true;
+    }
+    p.evs = p.ev.map(e => ({ s: e[0], x: e[1], t: ms(e[2]) })); p.cmT = p.cm ? ms(p.cm) : null; p.r = r;
+    const key = (p.nm + '|' + p.ad + '|' + p.zp).toLowerCase();
+    if (!g.has(key)) g.set(key, { key, nm: p.nm, ad: p.ad, zp: p.zp, ll: p.ll, ap: p.ap, pk: [], r });
+    g.get(key).pk.push(p); p.stop = g.get(key);
+  });
+  r.stops = [...g.values()];
+  // Llegada a cada parada = primer evento final (entrega/DEX) del día. Define el orden real de visita.
+  r.stops.forEach(s => { const ts = s.pk.flatMap(p => p.evs.filter(e => isFinal(e.s) && e.t >= r.c0 && e.t <= DAY1).map(e => e.t)); s.firstT = ts.length ? Math.min(...ts) : null; });
+  r.seq = r.stops.filter(s => s.firstT).sort((a, b) => a.firstT - b.firstT);
+  r.legs = legsStraight([BASE, ...r.seq.map(s => s.ll), BASE]);
+  return r;
+});
+const ALLPK = R.flatMap(r => r.pk);
+const FEED = ALLPK.flatMap(p => p.evs.filter(e => e.t >= p.r.c0 && e.s !== 'en_ruta' && e.s !== 'en_bodega').map(e => ({ ...e, p }))).sort((a, b) => a.t - b.t);
+
+/* ══════════ Recorrido por calles (OSRM, el mismo que ya usa app-pmy) ══════════ */
+function mkLeg(g, d) { const cum = [0]; for (let i = 1; i < g.length; i++) cum.push(cum[i - 1] + dist(g[i - 1], g[i])); return { g, cum, len: cum[cum.length - 1], dur: d }; }
+function legsStraight(pts) { return pts.slice(1).map((p, i) => mkLeg([pts[i], p], dist(pts[i], p) * 111 / 40 * 3.6e6)); }
+function along(leg, f) {
+  if (f <= 0) return { pt: leg.g[0], idx: 0 }; if (f >= 1) return { pt: leg.g[leg.g.length - 1], idx: leg.g.length - 1 };
+  const d = f * leg.len; let i = 1; while (i < leg.cum.length && leg.cum[i] < d) i++;
+  const a = leg.g[i - 1], b = leg.g[i], t = (d - leg.cum[i - 1]) / ((leg.cum[i] - leg.cum[i - 1]) || 1);
+  return { pt: [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t], idx: i };
+}
+async function loadRoads(r) {
+  const pts = [BASE, ...r.seq.map(s => s.ll), BASE];
+  const url = `https://router.project-osrm.org/route/v1/driving/${pts.map(p => p[1] + ',' + p[0]).join(';')}?overview=false&steps=true&geometries=geojson`;
+  const res = await fetch(url); const data = await res.json();
+  if (data.code !== 'Ok') throw new Error(data.code);
+  r.legs = data.routes[0].legs.map(l => mkLeg(l.steps.flatMap(s => s.geometry.coordinates.map(([lo, la]) => [la, lo])), l.duration * 1000));
+  r.roadKm = data.routes[0].distance / 1000;
+}
+
+/* ══════════ Estado a la hora T ══════════ */
+function stAt(p, T) { let s = 'en_ruta', t = null; for (const e of p.evs) if (e.t <= T) { s = e.s; t = e.t; } return { s, t }; }
+function snap(r, T) {
+  let done = 0, dex = 0, pend = 0, due = 0;
+  r.stops.forEach(s => {
+    let d = 0, x = 0, last = 0;
+    s.pk.forEach(p => { const st = stAt(p, T); p.cur = st.s; p.curT = st.t;
+      if (st.s === 'entregado') { d++; done++; } else if (DEX.has(st.s)) { x++; dex++; } else { pend++; if (p.cmT && p.cmT <= DAY1) due++; }
+      if (isFinal(st.s) && st.t >= r.c0) last = Math.max(last, st.t); });
+    s.state = d === s.pk.length ? 'done' : d + x === s.pk.length ? 'dex' : d + x > 0 ? 'partial' : 'pending';
+    s.lastT = last || null;
+  });
+  const k = r.seq.filter(s => s.firstT <= T).length;           // paradas ya visitadas
+  r.seq.forEach((s, i) => s.seq = i < k ? i + 1 : null);
+  const visits = r.seq.slice(0, k), lastV = visits[k - 1];
+  const lastScan = Math.max(r.c0, ...r.stops.map(s => s.lastT || 0).filter(t => t <= T));
+  const remaining = r.stops.filter(s => s.state === 'pending' || s.state === 'partial');
+  const closed = r.closeT && r.closeT <= T;
+  // Posición sobre la calle: espera en la parada y sale a tiempo para llegar a la siguiente.
+  let legIdx, f, mode;
+  if (T < r.c0) { legIdx = 0; f = 0; mode = 'base'; }
+  else if (k < r.seq.length) {
+    const leg = r.legs[k], tPrev = k ? r.seq[k - 1].firstT : r.c0, tNext = r.seq[k].firstT;
+    const dep = Math.max(tPrev + 3 * 60e3, tNext - leg.dur);
+    legIdx = k; f = Math.max(0, Math.min(1, (T - dep) / Math.max(1, tNext - dep))); mode = f <= 0 ? 'stop' : 'moving';
+  } else {
+    const leg = r.legs[k], dep = (lastV?.firstT || r.c0) + 10 * 60e3;
+    legIdx = k; f = Math.max(0, Math.min(1, (T - dep) / leg.dur)); mode = f >= 1 ? 'base' : f <= 0 ? 'stop' : 'return';
+  }
+  if (closed) { legIdx = r.legs.length - 1; f = 1; mode = 'base'; }
+  const cur = along(r.legs[legIdx], f);
+  const hrs = k > 1 ? (T - visits[0].firstT) / 3.6e6 : 0, pace = hrs > .25 ? k / hrs : null;
+  const retDur = r.legs[r.legs.length - 1].dur;
+  const stopsDone = remaining.length === 0;
+  // Fase de la ruta: la ruta TERMINA con el cierre (RouteClosure), no con la última entrega.
+  const phase = closed ? 'closed' : T < r.c0 ? 'notstarted' : !stopsDone && k < r.seq.length ? 'route' : mode === 'base' ? 'atbase' : 'returning';
+  const lastStopT = lastV?.lastT || lastV?.firstT || null;
+  const closeEta = closed ? r.closeT : phase === 'route' ? (pace ? T + (r.seq.length - k) / pace * 3.6e6 + retDur + 15 * 60e3 : null) : phase === 'returning' ? (lastStopT + 10 * 60e3 + retDur + 15 * 60e3) : null;
+  const next = k < r.seq.length ? r.seq[k] : null;
+  return { r, T, k, done, dex, pend, due, total: r.pk.length, visits, lastV, lastScan, idle: (T - lastScan) / 60e3, remaining, pace, phase, closed, closeEta, next, legIdx, f, mode, pos: cur.pt, cut: cur.idx, lastStopT, started: T >= r.c0 };
+}
+
+/* ══════════ Estado global ══════════ */
+const ST = { sel: 0, selStop: null, T: ms('2026-12-13 19:00:00'), playing: true, speed: 60, dock: 'lanes', tab: 'all', expanded: new Set(), alerted: new Set(), lastT0: 0 };
+let S = [];
+
+/* ══════════ Piezas ══════════ */
+function bar(s) { const w = n => (n / s.total * 100).toFixed(1) + '%'; return `<div class="flex h-2 overflow-hidden rounded-full bg-slate-200"><span style="width:${w(s.done)}" class="bg-green-600"></span><span style="width:${w(s.dex)}" class="bg-red-600"></span></div>`; }
+function phaseBadge(s) {
+  const b = (cls, t) => `<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}">${t}</span>`;
+  if (s.phase === 'closed') return b('bg-slate-800 text-white', `🔒 Cerrada ${hm(s.r.closeT)}`);
+  if (s.phase === 'notstarted') return b('bg-slate-100 text-slate-600', 'Sin salir');
+  if (s.phase === 'atbase') return b('bg-amber-100 text-amber-800', `⚠ En bodega · sin cierre ${dur((s.T - s.lastStopT) / 60e3)}`);
+  if (s.phase === 'returning') return b('bg-amber-100 text-amber-800', 'Regresando a bodega');
+  if (!s.visits.length) return b('bg-sky-100 text-sky-800', `En camino · ${dur(s.idle)}`);
+  const m = s.idle; return m >= 40 ? b('bg-red-100 text-red-800', `⚠ Sin actividad ${dur(m)}`) : m >= 25 ? b('bg-amber-100 text-amber-800', `Sin actividad ${dur(m)}`) : b('bg-green-100 text-green-800', s.mode === 'stop' ? 'En parada' : 'En movimiento');
+}
+function routeCard(s) {
+  const r = s.r, sel = ST.sel === r.i;
+  return `<button data-route="${r.i}" class="w-full rounded-xl border bg-white p-3 text-left shadow-sm transition hover:shadow-md ${sel ? 'ring-2' : ''}" style="${sel ? `--tw-ring-color:${r.color}` : ''}">
+    <div class="flex items-center gap-2"><span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${r.color}"></span><span class="truncate text-sm font-semibold">${esc(r.name)}</span><span class="ml-auto font-mono text-[10px] text-muted-foreground">${r.tn}</span></div>
+    <div class="mt-0.5 truncate text-xs text-muted-foreground">${esc(tc(r.drv))} · ${esc(r.veh)}</div>
+    <div class="mt-2">${bar(s)}</div>
+    <div class="mt-1.5 flex items-center justify-between text-[11px] tabular-nums"><span><b class="text-green-700">${s.done}</b> entreg. · <b class="text-red-700">${s.dex}</b> DEX · <b>${s.pend}</b> pend.</span><span class="font-semibold">${Math.round(s.done / s.total * 100)}%</span></div>
+    <div class="mt-2 flex items-center justify-between gap-2">${phaseBadge(s)}<span class="whitespace-nowrap text-[11px] text-muted-foreground">${s.closed ? '' : s.closeEta ? 'Cierre est. <b class="text-foreground">' + hm(s.closeEta) + '</b>' : ''}</span></div>
+  </button>`;
+}
+function feedHtml(limit) {
+  const items = FEED.filter(e => e.t <= ST.T).slice(-limit).reverse();
+  if (!items.length) return `<p class="p-4 text-center text-xs text-muted-foreground">Aún sin eventos.</p>`;
+  return items.map(e => { const fresh = e.t > ST.T - ST.speed * 4000, c = e.s === 'entregado' ? 'bg-green-600' : DEX.has(e.s) ? 'bg-red-600' : 'bg-slate-400';
+    return `<button data-pkg="${e.p.t}" class="flex w-full gap-2.5 border-b px-3 py-2 text-left text-xs hover:bg-muted/50 ${fresh ? 'flash' : ''}"><span class="w-9 shrink-0 font-mono text-muted-foreground">${hm(e.t)}</span><span class="mt-1 h-2 w-2 shrink-0 rounded-full ${c}"></span><span class="min-w-0 flex-1"><span class="font-medium">${esc(LBL[e.s] || e.s)}</span> <span class="rounded px-1 text-[10px] text-white" style="background:${e.p.r.color}">${esc(e.p.r.name)}</span><span class="block truncate text-muted-foreground">${e.p.t} · ${esc(e.p.nm)} · ${esc(e.p.ad)}</span></span></button>`; }).join('');
+}
+function statusChip(p) { const cls = p.cur === 'entregado' ? 'bg-green-100 text-green-800' : DEX.has(p.cur) ? 'bg-red-100 text-red-800' : 'bg-slate-100 text-slate-700'; return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}">${esc(LBL[p.cur] || p.cur)}</span>`; }
+function stopChip(st) { const cls = { done: 'bg-green-100 text-green-800', dex: 'bg-red-100 text-red-800', partial: 'bg-amber-100 text-amber-800', pending: 'bg-slate-100 text-slate-700' }[st.state]; return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}">${SL[st.state]}</span>`; }
+function stopPopup(st) {
+  return `<div class="min-w-[230px] text-xs"><div class="font-semibold">${esc(st.nm)}</div><div class="text-muted-foreground">${esc(st.ad)}, CP ${esc(st.zp)}${st.ap ? ' <span class="text-amber-700">(ubicación aprox.)</span>' : ''}</div>
+    <div class="mt-1 text-[11px]">${st.seq ? 'Parada #' + st.seq + ' · llegó ' + hm(st.firstT) : 'Sin visitar'}</div>
+    <div class="mt-1.5 space-y-0.5">${st.pk.map(p => `<div class="flex justify-between gap-3"><span class="font-mono">${p.t}</span><span class="${p.cur === 'entregado' ? 'text-green-700' : DEX.has(p.cur) ? 'text-red-700' : 'text-slate-600'}">${esc(LBL[p.cur] || p.cur)}${p.curT && isFinal(p.cur) ? ' ' + hm(p.curT) : ''}</span></div>`).join('')}</div></div>`;
+}
+
+/* ══════════ Mapa ══════════ */
+const map = L.map('map', { zoomControl: false, attributionControl: false }).setView(BASE, 10);
+L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(map);
+L.control.zoom({ position: 'bottomright' }).addTo(map);
+L.marker(BASE, { icon: L.divIcon({ className: '', html: '<div class="base"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg></div>', iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(map).bindTooltip('Bodega Obregon');
+const ML = R.map(r => {
+  const path = L.polyline([], { color: r.color, weight: 5, opacity: .9, lineJoin: 'round' }).addTo(map);
+  const ahead = L.polyline([], { color: r.color, weight: 3, dashArray: '2 8', opacity: .9, lineCap: 'round' }).addTo(map);
+  const mk = r.stops.filter(s => s.ll).map(st => { const c = L.circleMarker(st.ll, { radius: 6, weight: 2, color: '#fff', fillOpacity: 1 }).addTo(map); c.on('click', () => selectStop(st, false)); c.bindPopup(() => stopPopup(st), { closeButton: false }); return [st, c]; });
+  const drv = L.marker(BASE, { zIndexOffset: 1000, icon: L.divIcon({ className: '', html: `<div class="drv" style="--c:${r.color}">${truck}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(map);
+  drv.bindTooltip('', { direction: 'top', offset: [0, -14] }); drv.on('click', () => selectRoute(r.i, true));
+  return { path, ahead, mk, drv };
+});
+function updateMap() {
+  R.forEach(r => {
+    const s = S[r.i], o = ML[r.i], on = ST.sel === r.i, op = on ? 1 : .3;
+    o.mk.forEach(([st, c]) => c.setStyle({ fillColor: SC[st.state], fillOpacity: op, opacity: op, radius: st === s.next ? 8 : st === ST.selStop ? 9 : 6, color: st === ST.selStop ? '#111' : st === s.next ? r.color : '#fff', weight: st === ST.selStop || st === s.next ? 3 : 2 }));
+    let done = [], ahead = [];
+    if (s.started) {
+      for (let i = 0; i < s.legIdx; i++) done = done.concat(r.legs[i].g);
+      const leg = r.legs[s.legIdx];
+      done = done.concat(leg.g.slice(0, s.cut), [s.pos]);
+      if (!s.closed && s.mode !== 'base') ahead = [s.pos, ...leg.g.slice(s.cut)];
+    }
+    o.path.setLatLngs(done).setStyle({ opacity: on ? .9 : .25 });
+    o.ahead.setLatLngs(ahead).setStyle({ opacity: on ? .95 : .25 });
+    o.drv.setLatLng(s.pos).setOpacity(on ? 1 : .55);
+    const el = o.drv.getElement()?.firstChild; if (el) { el.classList.toggle('idle', s.phase === 'route' && s.visits.length && s.idle >= 40); el.classList.toggle('stop', s.phase === 'route' && s.mode === 'stop' && s.idle < 40); }
+    o.drv.setTooltipContent(`<b>${esc(tc(r.drv))}</b><br>${s.phase === 'closed' ? 'Ruta cerrada' : s.phase === 'atbase' ? 'En bodega · falta cierre' : s.next ? 'Rumbo a: ' + esc(s.next.nm) : 'Regresando a bodega'}<br><span style="color:#64748b">Posición estimada · último escaneo ${hm(s.lastScan)}</span>`);
+  });
+}
+function fitRoute(i) { map.fitBounds(L.latLngBounds([BASE, ...R[i].stops.filter(s => s.ll).map(s => s.ll)]), { paddingTopLeft: [350, 30], paddingBottomRight: [350, 30] }); }
+function fitAll() { map.fitBounds(L.latLngBounds([BASE, ...ALLPK.filter(p => p.ll).map(p => p.ll)]), { paddingTopLeft: [350, 30], paddingBottomRight: [350, 30] }); }
+function focusStop(st) { if (!st.ll) return; map.flyTo(st.ll, 15, { duration: .6 }); const e = ML[st.r.i].mk.find(x => x[0] === st); if (e) setTimeout(() => e[1].openPopup(), 650); }
+
+/* ══════════ Dock: carriles ══════════ */
+function lanesHtml() {
+  const X = t => Math.max(0, Math.min(100, (t - DAY0) / (DAY1 - DAY0) * 100));
+  const hours = Array.from({ length: 13 }, (_, i) => DAY0 + i * 3.6e6);
+  const lanes = S.map(s => {
+    const r = s.r, on = ST.sel === r.i, end = s.closed ? r.closeT : ST.T;
+    const scans = s.visits.map(v => v.firstT); const gaps = [];
+    if (s.phase === 'route') { let prev = scans[0]; scans.forEach(t => { if (prev && t - prev > 30 * 60e3) gaps.push([prev, t]); prev = t; }); if (scans.length && ST.T - s.lastScan > 30 * 60e3) gaps.push([s.lastScan, ST.T]); }
+    const noClose = !s.closed && (s.phase === 'atbase' || s.phase === 'returning') && s.lastStopT ? [s.lastStopT, ST.T] : null;
+    return `<div data-route="${r.i}" class="grid cursor-pointer grid-cols-[230px_1fr] items-center gap-3 rounded-lg px-2 py-1.5 ${on ? 'bg-amber-50 ring-1 ring-amber-300' : 'hover:bg-muted/50'}">
+      <div class="min-w-0"><div class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full" style="background:${r.color}"></span><span class="truncate text-sm font-semibold">${esc(r.name)}</span><span class="ml-auto text-xs font-semibold tabular-nums">${s.k}/${r.stops.length}</span></div>
+        <div class="flex items-center gap-2"><span class="truncate text-[11px] text-muted-foreground">${esc(tc(r.drv))}</span></div><div class="mt-0.5">${phaseBadge(s)}</div></div>
+      <div class="relative h-11 rounded-md bg-slate-100">
+        ${s.started ? `<div class="absolute inset-y-3.5 rounded" style="left:${X(r.c0)}%;width:${X(end) - X(r.c0)}%;background:${r.color}22;border:1px solid ${r.color}66"></div><div class="absolute -top-0.5 text-[9px] text-muted-foreground" style="left:${X(r.c0)}%">Salida ${hm(r.c0)}</div>` : ''}
+        ${gaps.map(([a, b]) => `<div class="gap absolute inset-y-1.5 rounded" style="left:${X(a)}%;width:${X(b) - X(a)}%" title="Sin actividad ${dur((b - a) / 60e3)}"><span class="absolute -top-0.5 left-1 text-[9px] font-semibold text-red-700">${Math.round((b - a) / 60e3)}m</span></div>`).join('')}
+        ${noClose ? `<div class="noclose absolute inset-y-1.5 rounded" style="left:${X(noClose[0])}%;width:${X(noClose[1]) - X(noClose[0])}%"><span class="absolute -top-0.5 left-1 whitespace-nowrap text-[9px] font-semibold text-amber-800">sin cierre ${dur((noClose[1] - noClose[0]) / 60e3)}</span></div><div class="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rounded bg-green-700 px-1 text-[9px] font-semibold text-white" style="left:${X(noClose[0])}%">✓ ${hm(noClose[0])}</div>` : ''}
+        ${!s.closed && s.closeEta && s.closeEta > ST.T ? `<div class="absolute top-1/2 border-t-2 border-dashed border-slate-400" style="left:${X(ST.T)}%;width:${X(s.closeEta) - X(ST.T)}%"></div><div class="absolute -bottom-0.5 whitespace-nowrap rounded bg-slate-700 px-1 text-[9px] font-semibold text-white" style="left:min(calc(${X(s.closeEta)}% - 40px), calc(100% - 92px))">🔒 Cierre est. ${hm(s.closeEta)}${s.closeEta > DAY1 ? ' →' : ''}</div>` : ''}
+        ${s.closed ? `<div class="absolute bottom-0 top-0 w-0.5 bg-slate-800" style="left:${X(r.closeT)}%"><span class="absolute -top-0.5 left-1 whitespace-nowrap rounded bg-slate-800 px-1 text-[9px] font-semibold text-white">🔒 Cierre ${hm(r.closeT)}</span></div>` : ''}
+        ${s.visits.map(v => `<button data-stopk="${esc(v.key)}" title="#${v.seq} ${hm(v.firstT)} · ${esc(v.nm)}" class="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow hover:scale-150 ${v === ST.selStop ? 'ring-2 ring-black' : ''}" style="left:${X(v.firstT)}%;background:${SC[v.state]}"></button>`).join('')}
+      </div></div>`;
+  }).join('');
+  return `<div class="relative px-4 pt-2">
+    <div class="grid grid-cols-[230px_1fr] gap-3 px-2 pb-1"><div class="text-[11px] text-muted-foreground">Ruta · chofer · fase</div><div class="relative h-4 text-[10px] text-muted-foreground">${hours.map(h => `<span class="absolute -translate-x-1/2" style="left:${X(h)}%">${hm(h)}</span>`).join('')}</div></div>
+    <div class="space-y-1">${lanes}</div>
+    <div class="pointer-events-none absolute bottom-0 left-4 right-4 top-6 grid grid-cols-[230px_1fr] gap-3 px-2"><div></div><div class="relative"><div class="absolute bottom-0 top-0 w-0.5 bg-primary" style="left:${X(ST.T)}%"><span class="absolute -top-4 -translate-x-1/2 whitespace-nowrap rounded bg-primary px-1 text-[9px] font-semibold text-white">AHORA ${hm(ST.T)}</span></div></div></div>
+  </div>`;
+}
+/* ══════════ Dock: paradas y guías (lo del monitoreo actual) ══════════ */
+function orderedStops(s) {
+  const from = s.pos; const pend = s.remaining.slice().sort((a, b) => (a === s.next ? -1 : b === s.next ? 1 : dist(from, a.ll) - dist(from, b.ll)));
+  return [...pend, ...s.visits.slice().reverse().filter(v => !pend.includes(v))];
+}
+function stopsHtml() {
+  const s = S[ST.sel]; let rows = orderedStops(s);
+  const F = { all: () => true, pend: x => x.state === 'pending' || x.state === 'partial', done: x => x.state === 'done', dex: x => x.state === 'dex' || x.pk.some(p => DEX.has(p.cur)), due: x => x.pk.some(p => !isFinal(p.cur) && p.cmT && p.cmT <= DAY1) };
+  const tabs = [['all', 'Todas'], ['pend', 'Pendientes'], ['done', 'Entregadas'], ['dex', 'DEX'], ['due', 'Vencen hoy']].map(([k, l]) => `<button data-tab="${k}" class="whitespace-nowrap rounded-md px-3 py-1 text-sm ${ST.tab === k ? 'bg-foreground text-white' : 'text-muted-foreground hover:bg-muted'}">${l} <span class="ml-1 rounded-full ${ST.tab === k ? 'bg-white/20' : 'bg-muted'} px-1.5 text-[11px]">${rows.filter(F[k]).length}</span></button>`).join('');
+  rows = rows.filter(F[ST.tab]);
+  return `<div class="sticky top-0 z-20 flex items-center gap-1 border-b bg-white px-4 py-1.5">${tabs}<button class="ml-auto flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs hover:bg-muted"><i data-lucide="file-spreadsheet" class="h-3.5 w-3.5"></i>Exportar</button></div>
+  <table class="w-full text-sm"><thead class="text-left text-xs text-muted-foreground"><tr class="border-b"><th class="w-12 px-4 py-2 font-medium">#</th><th class="w-14 font-medium">Llegó</th><th class="font-medium">Destinatario / dirección</th><th class="w-16 text-center font-medium">Guías</th><th class="w-28 font-medium">Estatus</th><th class="w-28 font-medium">Compromiso</th></tr></thead><tbody>
+  ${rows.map(st => { const open = ST.expanded.has(st.key), dueN = st.pk.filter(p => !isFinal(p.cur) && p.cmT && p.cmT <= DAY1).length;
+    return `<tr data-stop="${esc(st.key)}" class="cursor-pointer border-b hover:bg-muted/40 ${ST.selStop === st ? 'row-sel' : ''}"><td class="px-4 py-1.5 text-xs text-muted-foreground">${st.seq || (st === s.next ? '<span class="rounded bg-sky-600 px-1 text-[10px] font-semibold text-white">SIG</span>' : '—')}</td><td class="font-mono text-xs">${st.seq ? hm(st.firstT) : ''}</td>
+      <td class="max-w-0 py-1.5 pr-2"><div class="truncate font-medium">${esc(st.nm)}</div><div class="truncate text-xs text-muted-foreground">${esc(st.ad)} · CP ${esc(st.zp)}${st.ap ? ' · <span class="text-amber-700">aprox.</span>' : ''}</div></td>
+      <td class="text-center"><span class="inline-flex items-center gap-1 rounded border px-1.5 text-xs">${st.pk.length}<i data-lucide="${open ? 'chevron-up' : 'chevron-down'}" class="h-3 w-3"></i></span></td><td>${stopChip(st)}</td>
+      <td class="text-xs">${dueN ? `<span class="rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700">${dueN} vence hoy</span>` : '<span class="text-muted-foreground">—</span>'}</td></tr>
+      ${open ? st.pk.map(p => `<tr class="border-b bg-muted/30 text-xs"><td></td><td class="py-1 font-mono">${p.curT && isFinal(p.cur) ? hm(p.curT) : ''}</td><td class="py-1 font-mono">${p.t}</td><td></td><td colspan="2" class="py-1">${statusChip(p)}</td></tr>`).join('') : ''}`; }).join('')}
+  </tbody></table>`;
+}
+
+/* ══════════ Render ══════════ */
+function totals() { const t = { total: 0, done: 0, dex: 0, pend: 0, closed: 0, noclose: 0, idle: 0 }; S.forEach(s => { t.total += s.total; t.done += s.done; t.dex += s.dex; t.pend += s.pend; if (s.closed) t.closed++; if (s.phase === 'atbase' || s.phase === 'returning') t.noclose++; if (s.phase === 'route' && s.visits.length && s.idle >= 30) t.idle++; }); return t; }
+function render() {
+  S = R.map(r => snap(r, ST.T));
+  const t = totals();
+  subtitle.textContent = `Rutas y paquetes en tiempo real · ${t.done}/${t.total} entregados · ${t.dex} DEX · ${t.closed}/${S.length} rutas cerradas`;
+  kpi.innerHTML = `<div class="flex items-center justify-between"><span class="text-xs font-medium text-muted-foreground">Bodega Obregon · ${S.length} rutas</span><span class="text-xs font-semibold">${Math.round(t.done / t.total * 100)}%</span></div>
+    <div class="mt-2 grid grid-cols-4 gap-1 text-center"><div><div class="text-lg font-bold tabular-nums">${t.total}</div><div class="text-[10px] text-muted-foreground">Paquetes</div></div><div><div class="text-lg font-bold tabular-nums text-green-700">${t.done}</div><div class="text-[10px] text-muted-foreground">Entregados</div></div><div><div class="text-lg font-bold tabular-nums text-red-700">${t.dex}</div><div class="text-[10px] text-muted-foreground">DEX</div></div><div><div class="text-lg font-bold tabular-nums">${t.closed}/${S.length}</div><div class="text-[10px] text-muted-foreground">Cerradas</div></div></div>
+    ${t.idle ? `<div class="mt-2 rounded-md bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700">⚠ ${t.idle} chofer(es) sin actividad &gt; 30 min</div>` : ''}${t.noclose ? `<div class="mt-1 rounded-md bg-amber-50 px-2 py-1 text-[11px] font-medium text-amber-800">⚠ ${t.noclose} ruta(s) terminaron paradas y falta su cierre</div>` : ''}`;
+  list.innerHTML = S.map(routeCard).join('');
+  feed.innerHTML = feedHtml(40);
+  const s = S[ST.sel];
+  dockTitle.innerHTML = ST.dock === 'lanes' ? '<span class="font-normal text-muted-foreground">08:00 – 20:00 · la ruta termina con su cierre</span>' : `<span class="mr-1 inline-block h-2.5 w-2.5 rounded-full" style="background:${s.r.color}"></span>${esc(s.r.name)} · ${esc(tc(s.r.drv))} <span class="font-normal text-muted-foreground">· ${s.r.stops.length} paradas · ${s.total} guías</span>`;
+  legend.style.display = ST.dock === 'lanes' ? '' : 'none';
+  document.querySelectorAll('.dtab').forEach(b => b.classList.toggle('bg-white', b.dataset.dock === ST.dock)), document.querySelectorAll('.dtab').forEach(b => b.classList.toggle('shadow-sm', b.dataset.dock === ST.dock));
+  const sc = dockBody.scrollTop; dockBody.innerHTML = ST.dock === 'lanes' ? lanesHtml() : stopsHtml(); dockBody.scrollTop = sc;
+  updateMap();
+  lucide.createIcons();
+  clockLbl.textContent = hm(ST.T); scrub.value = ST.T;
+  liveLbl.textContent = `${hm(ST.T)} · act. hace ${Math.floor((ST.T / 1000) % 20)} s`;
+  alerts();
+}
+function alerts() {
+  FEED.filter(e => e.t <= ST.T && e.t > ST.lastT0 && DEX.has(e.s)).forEach(e => toast('red', LBL[e.s], `${e.p.r.name} · ${e.p.t} · ${e.p.nm}`));
+  S.forEach(s => {
+    const k1 = 'idle' + s.r.i + ':' + s.lastScan; if (s.phase === 'route' && s.visits.length && s.idle >= 40 && !ST.alerted.has(k1)) { ST.alerted.add(k1); toast('amber', `${tc(s.r.drv)} sin actividad 40 min`, `${s.r.name} · último escaneo ${hm(s.lastScan)}`); }
+    const k2 = 'nc' + s.r.i; if (s.phase === 'atbase' && !ST.alerted.has(k2)) { ST.alerted.add(k2); toast('amber', `${s.r.name}: chofer en bodega, falta el cierre`, `Última parada ${hm(s.lastStopT)} · ${s.done}/${s.total} entregados`); }
+  });
+  ST.lastT0 = ST.T;
+}
+function toast(c, title, body) { const el = document.createElement('div'); el.className = `toast pointer-events-auto rounded-lg border border-l-4 bg-white p-3 text-xs shadow-lg ${c === 'red' ? 'border-l-red-600' : 'border-l-amber-500'}`; el.innerHTML = `<div class="font-semibold">${esc(title)}</div><div class="mt-0.5 text-muted-foreground">${esc(body)}</div>`; toasts.prepend(el); setTimeout(() => el.remove(), 6000); while (toasts.children.length > 3) toasts.lastChild.remove(); }
+
+/* ══════════ Interacción ══════════ */
+function selectRoute(i, fit) { ST.sel = +i; ST.selStop = null; render(); if (fit) fitRoute(ST.sel); }
+function selectStop(st, fly = true) { ST.sel = st.r.i; ST.selStop = st; ST.expanded.add(st.key); render(); if (fly) focusStop(st); document.querySelector(`tr[data-stop="${CSS.escape(st.key)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+const stopByKey = k => R.flatMap(r => r.stops).find(s => s.key === k);
+document.addEventListener('click', e => {
+  const dt = e.target.closest('[data-dock]'); if (dt) { ST.dock = dt.dataset.dock; if (dock.offsetHeight < 80) setDock(300); render(); return; }
+  const sk = e.target.closest('[data-stopk]'); if (sk) { selectStop(stopByKey(sk.dataset.stopk)); return; }
+  const rt = e.target.closest('[data-route]'); if (rt) { selectRoute(rt.dataset.route, true); return; }
+  const tb = e.target.closest('[data-tab]'); if (tb) { ST.tab = tb.dataset.tab; render(); return; }
+  const tr = e.target.closest('tr[data-stop]'); if (tr) { const st = stopByKey(tr.dataset.stop); if (ST.selStop === st) { ST.expanded.has(st.key) ? ST.expanded.delete(st.key) : ST.expanded.add(st.key); render(); } else selectStop(st); return; }
+  const pk = e.target.closest('[data-pkg]'); if (pk) { const p = ALLPK.find(x => x.t === pk.dataset.pkg); qres.classList.add('hidden'); q.value = ''; ST.dock = 'stops'; selectStop(p.stop); return; }
+  if (!e.target.closest('#q')) qres.classList.add('hidden');
+});
+q.addEventListener('input', () => {
+  const v = q.value.trim().toLowerCase(); if (v.length < 3) { qres.classList.add('hidden'); return; }
+  const hits = ALLPK.filter(p => p.t.includes(v) || p.nm.toLowerCase().includes(v) || p.ad.toLowerCase().includes(v)).slice(0, 7);
+  qres.innerHTML = hits.length ? hits.map(p => `<button data-pkg="${p.t}" class="flex w-full items-center gap-2 border-b px-3 py-2 text-left text-xs hover:bg-muted"><span class="font-mono">${p.t}</span><span class="min-w-0 flex-1 truncate text-muted-foreground">${esc(p.nm)} · ${esc(p.r.name)}</span>${statusChip(p)}</button>`).join('') : '<p class="p-3 text-xs text-muted-foreground">Sin coincidencias</p>';
+  qres.classList.remove('hidden');
+});
+document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== q) { e.preventDefault(); q.focus(); } if (e.key === 'Escape') { qres.classList.add('hidden'); q.blur(); } });
+/* Dock redimensionable / minimizable */
+function setDock(h) { dock.style.height = Math.max(46, Math.min(window.innerHeight - 260, h)) + 'px'; map.invalidateSize(); }
+grip.addEventListener('mousedown', e => { const y0 = e.clientY, h0 = dock.offsetHeight; const mv = ev => setDock(h0 + (y0 - ev.clientY)); const up = () => { removeEventListener('mousemove', mv); removeEventListener('mouseup', up); }; addEventListener('mousemove', mv); addEventListener('mouseup', up); });
+dockToggle.addEventListener('click', () => setDock(dock.offsetHeight > 60 ? 46 : 300));
+/* Reloj de reproducción (solo mockup) */
+scrub.min = DAY0; scrub.max = DAY1; scrub.step = 60000;
+scrub.addEventListener('input', () => { ST.T = +scrub.value; ST.lastT0 = ST.T; render(); });
+speed.addEventListener('change', () => ST.speed = +speed.value);
+play.addEventListener('click', () => { ST.playing = !ST.playing; play.innerHTML = `<i data-lucide="${ST.playing ? 'pause' : 'play'}" class="h-3.5 w-3.5"></i>`; lucide.createIcons(); });
+setInterval(() => { if (ST.playing) { ST.T = Math.min(DAY1, ST.T + ST.speed * 1000); render(); } }, 1000);
+
+ST.lastT0 = ST.T; render(); setTimeout(() => { map.invalidateSize(); fitAll(); }, 100);
+Promise.allSettled(R.map(loadRoads)).then(rs => {
+  const ok = rs.filter(x => x.status === 'fulfilled').length;
+  roadNote.textContent = ok === R.length ? 'Recorrido trazado por calles (OSRM)' : 'OSRM no respondió: recorrido en línea recta';
+  setTimeout(() => roadNote.remove(), 8000); render();
+});
+</script>
+</body>
+</html>

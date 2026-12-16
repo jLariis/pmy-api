@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MonitoringService } from './monitoring.service';
 import { MonitoringController } from './monitoring.controller';
+import { MonitoringLiveV2Controller } from './live-v2/monitoring-live-v2.controller';
+import { MonitoringLiveV2Service } from './live-v2/monitoring-live-v2.service';
 import { FedexService } from 'src/shipments/fedex.service';
 import { MailService } from 'src/mail/mail.service';
 import { PackageDispatchService } from 'src/package-dispatch/package-dispatch.service';
@@ -32,9 +34,10 @@ import { HolidaysModule } from 'src/holidays/holidays.module';
     EmailLogModule,
     HolidaysModule,
   ],
-  controllers: [MonitoringController],
+  controllers: [MonitoringController, MonitoringLiveV2Controller],
   providers: [
-    MonitoringService, 
+    MonitoringService,
+    MonitoringLiveV2Service,
     FedexService, 
     SubsidiariesService, 
     DhlService, 

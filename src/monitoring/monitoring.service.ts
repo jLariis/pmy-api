@@ -37,7 +37,7 @@ const LD_EXEMPT_STATUSES = new Set([...DELIVERED_STATUSES, ...BAD_STATUSES_SET])
 const SEVERITY_ORDER: Record<'critical' | 'warning' | 'info', number> = { critical: 0, warning: 1, info: 2 };
 
 /** Clave de parada: incluye TODAS las guías de un mismo destinatario/dirección/CP (remesas → una sola parada física). */
-function stopKeyOf(s: { recipientName?: string; recipientAddress?: string; recipientZip?: string }): string {
+export function stopKeyOf(s: { recipientName?: string; recipientAddress?: string; recipientZip?: string }): string {
   const norm = (v?: string) => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
   return [norm(s.recipientName), norm(s.recipientAddress), norm(s.recipientZip)].join('|');
 }
