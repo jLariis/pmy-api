@@ -95,3 +95,4 @@ export * from './ops-alert.entity';
 export * from './app-release.entity';
 export * from './deploy-run.entity';
 export * from './route-zip-coverage.entity';
+export * from './monitoring-contact-log.entity';

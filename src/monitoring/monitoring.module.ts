@@ -10,7 +10,7 @@ import { ShipmentsService } from 'src/shipments/shipments.service';
 import { ConsolidatedService } from 'src/consolidated/consolidated.service';
 import { PackageDispatch } from 'src/entities/package-dispatch.entity';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { Shipment, ChargeShipment, Consolidated, Subsidiary, Devolution, Income, Charge, ShipmentStatus } from 'src/entities';
+import { Shipment, ChargeShipment, Consolidated, Subsidiary, Devolution, Income, Charge, ShipmentStatus, MonitoringContactLog } from 'src/entities';
 import { RouteClosure } from 'src/entities/route-closure.entity';
 import { ForPickUp } from 'src/entities/for-pick-up.entity';
 import { SubsidiariesService } from 'src/subsidiaries/subsidiaries.service';
@@ -28,7 +28,7 @@ import { HolidaysModule } from 'src/holidays/holidays.module';
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([Shipment, ChargeShipment, Consolidated, Subsidiary, PackageDispatch, Devolution, RouteClosure, Income, Charge, ShipmentStatus, ForPickUp, Unloading, Inventory, PackageDispatchHistory]),
+    TypeOrmModule.forFeature([Shipment, ChargeShipment, Consolidated, Subsidiary, PackageDispatch, Devolution, RouteClosure, Income, Charge, ShipmentStatus, ForPickUp, Unloading, Inventory, PackageDispatchHistory, MonitoringContactLog]),
     GeocodeModule,
     DocumentsModule,
     EmailLogModule,

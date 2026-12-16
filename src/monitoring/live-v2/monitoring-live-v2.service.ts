@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
 import { DateTime } from 'luxon';
 import pLimit from 'p-limit';
-import { Subsidiary } from 'src/entities';
+import { MonitoringContactLog, Subsidiary } from 'src/entities';
 import { GeocodeService } from 'src/geocode/geocode.service';
 import { PackageDispatchService } from 'src/package-dispatch/package-dispatch.service';
 import { MonitoringService, stopKeyOf } from '../monitoring.service';
@@ -41,7 +41,72 @@ export class MonitoringLiveV2Service {
     private readonly geocode: GeocodeService,
     private readonly dataSource: DataSource,
     @InjectRepository(Subsidiary) private readonly subsidiaries: Repository<Subsidiary>,
+    @InjectRepository(MonitoringContactLog) private readonly contacts: Repository<MonitoringContactLog>,
   ) {}
+
+  /** Vehículo, códigos de ruta, choferes (con teléfono y licencia) y quién creó la salida, en 3 consultas. */
+  private async dispatchDetails(ids: string[]) {
+    const out = new Map<string, { vehicle: any; routeCodes: string[]; drivers: any[]; createdByName: string | null }>();
+    if (!ids.length) return out;
+    const [veh, rts, drs] = await Promise.all([
+      this.dataSource.query(
+        `SELECT d.id, v.id vid, v.code, v.name, v.plateNumber, v.brand, v.model, v.type, v.capacity, v.kms, v.status,
+                v.nextMaintenanceDate, v.policyExpirationDate, v.lastMaintenanceKms, v.maintenanceIntervalKms,
+                TRIM(CONCAT(COALESCE(u.name,''),' ',COALESCE(u.lastName,''))) createdByName
+         FROM package_dispatch d LEFT JOIN vehicle v ON v.id = d.vehicleId LEFT JOIN user u ON u.id = d.createdById
+         WHERE d.id IN (?)`, [ids]),
+      this.dataSource.query(
+        `SELECT pdr.dispatchId, r.code FROM package_dispatch_routes pdr JOIN route r ON r.id = pdr.routeId WHERE pdr.dispatchId IN (?)`, [ids]),
+      this.dataSource.query(
+        `SELECT pdd.dispatchId, dr.id, dr.name, dr.phoneNumber, dr.licenseExpiration
+         FROM package_dispatch_drivers pdd JOIN driver dr ON dr.id = pdd.driverId WHERE pdd.dispatchId IN (?)`, [ids]),
+    ]);
+    const iso = (d: any) => (d ? new Date(d).toISOString() : null);
+    for (const r of veh) {
+      out.set(r.id, {
+        vehicle: r.vid ? {
+          id: r.vid, code: r.code || null, name: r.name || null, plate: r.plateNumber || null, brand: r.brand || null, model: r.model || null,
+          type: r.type || null, capacity: r.capacity != null ? Number(r.capacity) : null, kms: r.kms != null ? Number(r.kms) : null,
+          status: r.status || null, nextMaintenanceDate: iso(r.nextMaintenanceDate), policyExpirationDate: iso(r.policyExpirationDate),
+          lastMaintenanceKms: r.lastMaintenanceKms != null ? Number(r.lastMaintenanceKms) : null,
+          maintenanceIntervalKms: r.maintenanceIntervalKms != null ? Number(r.maintenanceIntervalKms) : null,
+        } : null,
+        routeCodes: [], drivers: [], createdByName: r.createdByName || null,
+      });
+    }
+    for (const r of rts) if (r.code) out.get(r.dispatchId)?.routeCodes.push(String(r.code).trim());
+    for (const r of drs) out.get(r.dispatchId)?.drivers.push({ id: r.id, name: r.name, phone: r.phoneNumber || null, licenseExpiration: iso(r.licenseExpiration) });
+    return out;
+  }
+
+  /** Registra un contacto (llamada / WhatsApp) hecho desde la pantalla. */
+  async createContact(body: any, actor: { userId?: string; name?: string }) {
+    const row = this.contacts.create({
+      dispatchId: body.dispatchId, subsidiaryId: body.subsidiaryId ?? null, targetType: body.targetType, targetName: String(body.targetName).slice(0, 255),
+      phone: String(body.phone).slice(0, 40), channel: body.channel, template: body.template ? String(body.template).slice(0, 40) : null,
+      message: body.message ? String(body.message).slice(0, 2000) : null, trackingNumber: body.trackingNumber ?? null,
+      stopKey: body.stopKey ? String(body.stopKey).slice(0, 600) : null, createdById: actor.userId ?? null, createdByName: actor.name ?? null,
+      // Desde la app (UTC): el DEFAULT CURRENT_TIMESTAMP depende de la zona del servidor MySQL.
+      createdAt: new Date(),
+    });
+    return this.toContactDto(await this.contacts.save(row));
+  }
+
+  private toContactDto(c: MonitoringContactLog) {
+    return {
+      id: c.id, at: new Date(c.createdAt).toISOString(), dispatchId: c.dispatchId, targetType: c.targetType, targetName: c.targetName,
+      phone: c.phone, channel: c.channel, template: c.template, message: c.message, trackingNumber: c.trackingNumber, stopKey: c.stopKey,
+      createdByName: c.createdByName,
+    };
+  }
+
+  private async fetchContacts(dispatchIds: string[], since: Date) {
+    if (!dispatchIds.length) return [];
+    const rows = await this.contacts.createQueryBuilder('c')
+      .where('c.dispatchId IN (:...ids)', { ids: dispatchIds }).andWhere('c.createdAt > :since', { since })
+      .orderBy('c.createdAt', 'DESC').limit(200).getMany();
+    return rows.map((c) => this.toContactDto(c));
+  }
 
   private dayStart(date: string) {
     return DateTime.fromISO(date, { zone: TZ }).startOf('day').toJSDate();
@@ -113,7 +178,10 @@ export class MonitoringLiveV2Service {
     const sub = await this.subsidiaries.findOne({ where: { id: subsidiaryId } });
     const base: LatLng | null = sub?.latitude != null && sub?.longitude != null ? { lat: Number(sub.latitude), lng: Number(sub.longitude) } : null;
     const list = await this.dispatches.findBySubsidiaryAndDate(subsidiaryId, date);
-    const events = await this.fetchFinalEvents(list.map((d) => d.id), this.dayStart(date));
+    const [events, details] = await Promise.all([
+      this.fetchFinalEvents(list.map((d) => d.id), this.dayStart(date)),
+      this.dispatchDetails(list.map((d) => d.id)),
+    ]);
     const limit = pLimit(3);
 
     const routes = await Promise.all(list.map((d) => limit(async () => {
@@ -136,7 +204,7 @@ export class MonitoringLiveV2Service {
           return {
             trackingNumber: p.trackingNumber, status, isCharge: p.isCharge,
             statusAt: lastFinalByTn.get(p.trackingNumber) ?? p.lastScanAt ?? null,
-            commitDateTime: p.commitDateTime, payment: p.payment,
+            commitDateTime: p.commitDateTime, payment: p.payment, recipientPhone: p.recipientPhone ?? null,
           };
         });
         const state = stopStateOf(pkgs.map((p: any) => p.status));
@@ -145,6 +213,7 @@ export class MonitoringLiveV2Service {
         const c = coords.get(s.stopKey);
         return {
           stopKey: s.stopKey, recipientName: s.recipientName, recipientAddress: s.recipientAddress, recipientZip: s.recipientZip,
+          recipientPhone: pkgs.find((p: any) => p.recipientPhone)?.recipientPhone ?? null,
           state, arrivalAt: arr ? new Date(arr).toISOString() : null, sequence: null as number | null,
           lat: c?.lat ?? null, lng: c?.lng ?? null, approx: !!c?.approx, packages: pkgs,
         };
@@ -169,7 +238,9 @@ export class MonitoringLiveV2Service {
       });
 
       const allPk = stops.flatMap((s: any) => s.packages);
+      const det = details.get(d.id);
       return {
+        vehicle: det?.vehicle ?? null, routeCodes: det?.routeCodes ?? [], drivers: det?.drivers ?? [], createdByName: det?.createdByName ?? null,
         id: live.id, trackingNumber: live.trackingNumber, routeNames: live.routeNames, driverNames: live.driverNames,
         vehiclePlate: live.vehiclePlate, createdAt: live.createdAt, startTime: live.startTime, routeClosedAt: live.routeClosedAt,
         phase: ph.phase, closeEta: ph.closeEta ? new Date(ph.closeEta).toISOString() : null,
@@ -206,6 +277,7 @@ export class MonitoringLiveV2Service {
     const events = (await this.fetchFinalEvents(list.map((d) => d.id), sinceDate))
       .filter((e) => Date.parse(e.at) > sinceDate.getTime() || !since)
       .filter((e) => Date.parse(e.at) >= (createdById.get(e.dispatchId) ?? 0));
-    return { serverTime: new Date().toISOString(), events: events.reverse().slice(0, 300) };
+    const contacts = await this.fetchContacts(list.map((d) => d.id), sinceDate);
+    return { serverTime: new Date().toISOString(), events: events.reverse().slice(0, 300), contacts };
   }
 }

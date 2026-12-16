@@ -160,3 +160,23 @@ El GPS real (`POST /driver/me/location`) vive en la rama sin mergear de la app d
 - **Calidad de datos**: con las rutas reales del 13/12 en Bodega Obregon, varias direcciones rurales ("SN", "frente a telesecundaria") no se ubican o caen fuera de zona; la tabla las marca "sin ubicación"/"aprox." y siguen visibles en carriles y feed.
 - **Bodega Obregon no tiene lat/lng** en Sucursales: sin eso no se dibuja la bodega ni el tramo de regreso y el regreso estimado usa 30 min por defecto.
 - **Acceso**: endpoints con `SuperAdminGuard` (admin → 403, sin token → 401); página con `withAuth(…, ["superamin"])` (el HOC deja pasar a superadmin/superamin y a nadie más con esa lista); menú con `isSuperRole`.
+
+- **Migraciones**: `1786000000130-SyncMonitoreoEnVivoPermission` (permiso del menú) y `1786000000131-MonitoringContactLog`. Se numeraron desde 130 porque otras ramas ya usan 125–129.
+
+## Revisión 2 (aprobada "Sí, con registro", 2026-12-15) — mockup `monitoreo-v2-torre-r2.html`
+
+- **Código del vehículo** (`vehicle.code`, p. ej. PMY-01; si falta, placas) en una etiqueta sobre cada camión del mapa, en la tarjeta de la ruta y en los carriles, con el color de la ruta. Al seleccionar una ruta, las etiquetas de las demás se atenúan.
+- **Íconos en la tarjeta**: ⓘ abre el panel de la ruta (ruta(s) y código, salida, chofer, teléfono, licencia con vigencia, quién creó la salida, paradas visitadas, guías por estado, ritmo, último escaneo, fase, cierre, contactos del día; botón "Ir al cierre" cuando la ruta terminó paradas sin cierre). El camión abre el panel del vehículo (placas, estatus, capacidad, odómetro, próximo mantenimiento y póliza con vigencia, mantenimiento por km, enlaces a Vehículos y Mantenimiento).
+- **Contactar al chofer o al cliente**: llamar (`tel:`) o abrir WhatsApp (`wa.me`, del equipo de quien monitorea) con plantilla sugerida por el estado — chofer: Avance / Sin actividad (≥30 min) / Cierre (en bodega o regresando); cliente: En camino / No localizado / Reprogramar (si la parada está en DEX). Desde la tarjeta, el panel de la ruta, la tabla de paradas (columna Contactar) y el popup de la parada en el mapa. No usa el gateway Baileys de la empresa (su vinculación sigue pendiente).
+- **Registro**: tabla `monitoring_contact_log` (dispatchId, subsidiaryId, targetType driver|customer, targetName, phone, channel call|whatsapp, template, message, trackingNumber, stopKey, createdById/Name, createdAt). `POST monitoring/live-v2/contacts` (SuperAdminGuard) registra; `GET events` devuelve también `contacts` y el feed de actividad los intercala con entregas/DEX.
+- **Datos nuevos del tablero**: `route.vehicle`, `route.routeCodes`, `route.drivers[]` (nombre, teléfono, vencimiento de licencia), `route.createdByName`, y `recipientPhone` por guía y por parada.
+
+## TO DO (pospuesto por el usuario, 2026-12-15): ubicación de paradas más rápida
+
+Diagnóstico: cascada de hasta 8 consultas externas por parada en fila a 1/s; el centroide del CP se re-pide en cada parada (CP 85200 = 66 veces en caché); muchos CP rurales no existen en OSM; las fallas no se guardan y se reintentan cada 2 min; solo se geocodifica al abrir el monitor.
+
+Diseño propuesto (pendiente de aprobación):
+1. Ubicación inmediata por CP (centroide propio = promedio de nuestras entregas en el CP; si no, Nominatim una vez por CP) marcada "aprox.".
+2. Afinado en segundo plano: no re-pedir el CP por parada, caché negativo 24 h, throttle propio para Photon (2–3 en paralelo), Nominatim a 1/s.
+3. Geocodificar al crear la salida a ruta (cola en segundo plano).
+UI: paradas aprox. con borde punteado; "Ubicando 23/54". Datos: tablas nuevas `geocode_zip` y `geocode_miss` (1 migración). Opcional de pago: Google Geocoding solo para las que fallen.

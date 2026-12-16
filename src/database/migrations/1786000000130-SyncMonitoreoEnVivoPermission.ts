@@ -7,8 +7,8 @@ import { RBAC_PERMISSIONS } from '../../auth/rbac/permission-catalog';
  * Monitoreo en vivo v2: torre de control + carriles, exclusiva superadmin).
  * Misma lógica idempotente de las migraciones Sync*Permission anteriores.
  */
-export class SyncMonitoreoEnVivoPermission1786000000125 implements MigrationInterface {
-  name = 'SyncMonitoreoEnVivoPermission1786000000125';
+export class SyncMonitoreoEnVivoPermission1786000000130 implements MigrationInterface {
+  name = 'SyncMonitoreoEnVivoPermission1786000000130';
 
   public async up(q: QueryRunner): Promise<void> {
     const roleRows: any[] = await q.query('SELECT `id`, `key` FROM `role`');
