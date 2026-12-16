@@ -8,9 +8,7 @@ import { PackageDispatchService } from 'src/package-dispatch/package-dispatch.se
 import { UnloadingService } from 'src/unloading/unloading.service';
 import { InventoriesService } from 'src/inventories/inventories.service';
 import { SubsidiariesService } from 'src/subsidiaries/subsidiaries.service';
-import { GeocodeService } from 'src/geocode/geocode.service';
 import { ShipmentType } from 'src/common/enums/shipment-type.enum';
-import pLimit from 'p-limit';
 
 /**
  * Prioridad de estatus para el "headline" de una parada agrupada (varias guías
@@ -37,7 +35,7 @@ const LD_EXEMPT_STATUSES = new Set([...DELIVERED_STATUSES, ...BAD_STATUSES_SET])
 const SEVERITY_ORDER: Record<'critical' | 'warning' | 'info', number> = { critical: 0, warning: 1, info: 2 };
 
 /** Clave de parada: incluye TODAS las guías de un mismo destinatario/dirección/CP (remesas → una sola parada física). */
-function stopKeyOf(s: { recipientName?: string; recipientAddress?: string; recipientZip?: string }): string {
+export function stopKeyOf(s: { recipientName?: string; recipientAddress?: string; recipientZip?: string }): string {
   const norm = (v?: string) => String(v || '').trim().toUpperCase().replace(/\s+/g, ' ');
   return [norm(s.recipientName), norm(s.recipientAddress), norm(s.recipientZip)].join('|');
 }
@@ -71,7 +69,6 @@ export class MonitoringService {
     private readonly unloadingService: UnloadingService,
     private readonly inventoryService: InventoriesService,
     private readonly subsidiariesService: SubsidiariesService,
-    private readonly geocodeService: GeocodeService,
     private readonly dataSource: DataSource,
   ) {}
 
@@ -80,90 +77,12 @@ export class MonitoringService {
    * tablero de monitoreo "en tiempo real". Coalescido: sin importar cuántos
    * usuarios estén viendo la misma ruta ni qué tan seguido refresquen su
    * pantalla, solo se le pega a FedEx una vez cada LIVE_CACHE_TTL_MS.
-   * Deliberadamente en memoria (no BD): es una pantalla experimental, se
+   * Deliberadamente en memoria (no BD): es solo un caché de lectura, se
    * pierde al reiniciar el proceso y no pasa nada.
    */
   private readonly routeLiveCache = new Map<string, { checkedAt: number; payload: { stops: any[]; analysis: any } }>();
   private readonly LIVE_CACHE_TTL_MS = 75_000;
 
-  /**
-   * Caché de coordenadas por ruta (dispatchId). Separada del caché de estatus
-   * a propósito: la dirección de una guía NO cambia, así que se puede cachear
-   * mucho más tiempo, y geocodificar es lo LENTO (Nominatim throttlea ~1.1s por
-   * dirección no vista antes) — no debe bloquear el estatus/tablero.
-   */
-  private readonly routeCoordsCache = new Map<string, { checkedAt: number; coords: { stopKey: string; lat: number | null; lng: number | null }[] }>();
-  private readonly COORDS_CACHE_TTL_MS = 10 * 60_000;
-
-  /** Rutas activas (EN_PROGRESO) de una sucursal, para elegir cuál monitorear. */
-  async getActiveRoutes(subsidiaryId: string) {
-    return this.packageDispatchService.findActiveBySubsidiary(subsidiaryId);
-  }
-
-  /**
-   * Tablero general: TODAS las rutas de una sucursal en un día (hora
-   * Hermosillo), con el resumen de cada una para pintar un cuadro por ruta.
-   * Reutiliza `getLiveRouteStatus` (y por lo tanto su mismo caché de 75s) por
-   * cada ruta — así el tablero y el detalle de una ruta comparten el mismo
-   * refresh coalescido a FedEx, sin pegarle dos veces. `pLimit` evita que, si
-   * muchas rutas están frías de caché a la vez (ej. al abrir el tablero por
-   * primera vez en el día), se disparen todas sus consultas a FedEx en
-   * paralelo sin control.
-   */
-  async getRoutesBoard(subsidiaryId: string, date: string) {
-    const dispatches = await this.packageDispatchService.findBySubsidiaryAndDate(subsidiaryId, date);
-    const limit = pLimit(3);
-
-    const results = await Promise.all(
-      dispatches.map((d) =>
-        limit(async () => {
-          const live = await this.getLiveRouteStatus(d.id).catch((err) => {
-            this.logger.warn(`getRoutesBoard: fallo al cargar ruta ${d.id}: ${err?.message}`);
-            return null;
-          });
-          if (!live) {
-            return {
-              id: d.id, trackingNumber: d.trackingNumber, status: d.status,
-              createdAt: d.createdAt, startTime: d.startTime, routeClosedAt: null,
-              driverNames: d.driverNames, vehiclePlate: d.vehiclePlate, routeNames: d.routeNames,
-              scanCode: '67' as const,
-              totalStops: 0, visitedStops: 0, pendingStops: 0,
-              criticalAlerts: 0, warningAlerts: 0, topAlert: null, lastActivityAt: null,
-              avgGapMinutes: null, paceCompletedPerHour: null,
-              normalPackageCount: 0, chargePackageCount: 0,
-              paymentsCount: 0, paymentsTotal: 0, paymentsCollectedCount: 0, paymentsCollectedTotal: 0, paymentsPendingTotal: 0,
-            };
-          }
-          const criticalAlerts = live.analysis.alerts.filter((a) => a.severity === 'critical').length;
-          const warningAlerts = live.analysis.alerts.filter((a) => a.severity === 'warning').length;
-          return {
-            id: live.id, trackingNumber: live.trackingNumber, status: live.status,
-            createdAt: live.createdAt, startTime: live.startTime, routeClosedAt: live.routeClosedAt,
-            driverNames: live.driverNames, vehiclePlate: live.vehiclePlate, routeNames: live.routeNames,
-            scanCode: live.scanCode,
-            totalStops: live.analysis.totalStops, visitedStops: live.analysis.visitedStops, pendingStops: live.analysis.pendingStops,
-            criticalAlerts, warningAlerts,
-            topAlert: live.analysis.alerts[0] || null,
-            lastActivityAt: live.analysis.lastActivityAt,
-            // Métricas de rendimiento del chofer, ya calculadas por getLiveRouteStatus —
-            // se reutilizan aquí para las gráficas de ritmo/tiempo por parada del tablero.
-            avgGapMinutes: live.analysis.avgGapMinutes,
-            paceCompletedPerHour: live.analysis.paceCompletedPerHour,
-            // Guías normales vs. F2 y cobros (COD) — mismo cómputo que el detalle.
-            normalPackageCount: live.analysis.normalPackageCount,
-            chargePackageCount: live.analysis.chargePackageCount,
-            paymentsCount: live.analysis.paymentsCount,
-            paymentsTotal: live.analysis.paymentsTotal,
-            paymentsCollectedCount: live.analysis.paymentsCollectedCount,
-            paymentsCollectedTotal: live.analysis.paymentsCollectedTotal,
-            paymentsPendingTotal: live.analysis.paymentsPendingTotal,
-          };
-        }),
-      ),
-    );
-
-    return results.sort((a, b) => new Date(a.createdAt).getTime() - new Date(b.createdAt).getTime());
-  }
 
   /**
    * Estatus "en vivo" de una ruta: usa caché (sin pegarle a FedEx) si el último
@@ -266,7 +185,7 @@ export class MonitoringService {
 
     // SIN geocoding aquí a propósito: es lo lento (Nominatim), y este endpoint
     // debe responder rápido para que el tablero no espere. El mapa se llena
-    // aparte con getRouteStopCoordinates (ver abajo), en paralelo/después.
+    // aparte (Monitoreo en vivo geocodifica en segundo plano).
     const rawStops = Array.from(groups.entries()).map(([stopKey, { rep, packages }]) => {
       const pkgs = packages.map((s) => {
         const f = statuses[s.trackingNumber];
@@ -288,6 +207,8 @@ export class MonitoringService {
           isCharge: !!(s as any).isCharge,
           fedexStatus: f?.fedexStatus ?? null,
           fedexRaw: f?.fedexRaw ?? null,
+          /** Código de excepción de FedEx (08, 03…) del último evento — para decir QUÉ DEX fue. */
+          fedexExceptionCode: f?.exceptionCode || null,
           commitDateTime: s.commitDateTime ? new Date(s.commitDateTime).toISOString() : null,
           recipientPhone: (s as any).recipientPhone ?? null,
           hasScanToday,
@@ -432,39 +353,6 @@ export class MonitoringService {
     const payload = { stops, analysis };
     this.routeLiveCache.set(dispatchId, { checkedAt: now, payload });
     return { ...base, ...payload, lastFedexCheckAt: new Date(now).toISOString(), fromCache: false };
-  }
-
-  /**
-   * Coordenadas de cada parada de la ruta (para el mapa), SEPARADO del estatus.
-   * Cacheado 10 min por dispatchId (las direcciones no cambian). El frontend lo
-   * pide DESPUÉS de pintar el tablero, para no bloquear la carga inicial. Se
-   * geocodifica UNA vez por parada (agrupada), no una por guía — si 3 guías
-   * comparten dirección, es 1 sola llamada de geocoding, no 3.
-   */
-  async getRouteStopCoordinates(dispatchId: string) {
-    const cached = this.routeCoordsCache.get(dispatchId);
-    if (cached && (Date.now() - cached.checkedAt) < this.COORDS_CACHE_TTL_MS) return cached.coords;
-
-    const dispatch = await this.packageDispatchService.findOneWithShipmentsForMonitoring(dispatchId);
-    if (!dispatch) return [];
-
-    const shipments = [...(dispatch.shipments || []), ...(dispatch.chargeShipments || [])];
-    const groups = new Map<string, any>();
-    for (const s of shipments) if (!groups.has(stopKeyOf(s))) groups.set(stopKeyOf(s), s);
-
-    const coords = await Promise.all(
-      Array.from(groups.entries()).map(async ([stopKey, s]) => {
-        let lat: number | null = null, lng: number | null = null;
-        try {
-          const geo = await this.geocodeService.geocode({ address: s.recipientAddress, city: s.recipientCity, zip: s.recipientZip });
-          if (geo[0]) { lat = Number(geo[0].lat); lng = Number(geo[0].lon); }
-        } catch { /* sin geocoding, el pin simplemente no se muestra */ }
-        return { stopKey, lat, lng };
-      }),
-    );
-
-    this.routeCoordsCache.set(dispatchId, { checkedAt: Date.now(), coords });
-    return coords;
   }
 
   /**

@@ -214,7 +214,12 @@ export class GeocodeService {
     return result;
   }
 
-  async geocode(opts: { address?: string; city?: string; zip?: string; q?: string }): Promise<GeoResult[]> {
+  /**
+   * @param opts.acceptCachedCentroid  Si hay CUALQUIER resultado en caché (aunque sea
+   *   centroide de CP/ciudad) se sirve sin reintentar la cascada. Para pantallas en
+   *   vivo que prefieren rapidez (Monitoreo en vivo v2). Por defecto false = sin cambios.
+   */
+  async geocode(opts: { address?: string; city?: string; zip?: string; q?: string; acceptCachedCentroid?: boolean }): Promise<GeoResult[]> {
     const address = opts.address ?? '';
     const city = opts.city ?? '';
     const zip = opts.zip ?? '';
@@ -230,6 +235,9 @@ export class GeocodeService {
       if (cached && (cached.manual || cached.source === 'address')) {
         this.cacheRepo.increment({ id: cached.id }, 'hits', 1).catch(() => undefined);
         return [{ lat: String(cached.latitude), lon: String(cached.longitude), source: (cached.manual ? 'manual' : 'address') }];
+      }
+      if (cached && opts.acceptCachedCentroid) {
+        return [{ lat: String(cached.latitude), lon: String(cached.longitude), source: cached.source as GeoResult['source'] }];
       }
     } catch (err: any) {
       this.logger.warn(`Lectura de caché falló (${key}): ${err?.message}`);

@@ -1,0 +1,545 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Monitoreo en vivo v2 — PMY App</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script src="monitoreo-v2-data.js"></script>
+<script>
+  // Mismos tokens que styles/globals.css de app-pmy (tema claro).
+  tailwind.config = { theme: { extend: {
+    fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+    colors: {
+      border: "hsl(0 0% 89.8%)", input: "hsl(0 0% 89.8%)", ring: "hsl(0 0% 3.9%)",
+      background: "hsl(0 0% 100%)", foreground: "hsl(20 14.3% 4.1%)",
+      primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+      secondary: { DEFAULT: "hsl(39 100% 50%)", foreground: "hsl(24 9.8% 10%)" },
+      destructive: { DEFAULT: "hsl(0 84.2% 60.2%)", foreground: "hsl(0 0% 98%)" },
+      muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+      accent: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 9%)" },
+      card: { DEFAULT: "hsl(0 0% 100%)", foreground: "hsl(0 0% 3.9%)" },
+      sidebar: { DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)", primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)" },
+    },
+    borderRadius: { lg: "0.5rem", md: "calc(0.5rem - 2px)", sm: "calc(0.5rem - 4px)" },
+  } } };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  .scroll-soft::-webkit-scrollbar { width: 6px; height: 6px; } .scroll-soft::-webkit-scrollbar-thumb { background: hsl(26 33% 85%); border-radius: 9999px; }
+  [data-view]:not(.on) { display: none !important; }
+  i[data-lucide] { display: inline-flex; }
+  .prop.on { background: hsl(0 72% 51%); color: white; }
+  .leaflet-container { font-family: Inter, ui-sans-serif, system-ui; background: #eef0f2; }
+  .drv { width: 30px; height: 30px; border-radius: 9999px; background: var(--c); color: white; display: grid; place-items: center; border: 2px solid white; box-shadow: 0 0 0 0 var(--c); animation: pulse 2s infinite; }
+  .drv.idle { animation: none; outline: 3px solid #dc2626; outline-offset: 2px; }
+  @keyframes pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--c) 60%, transparent); } 70% { box-shadow: 0 0 0 14px transparent; } 100% { box-shadow: 0 0 0 0 transparent; } }
+  .base { width: 26px; height: 26px; border-radius: 8px; background: hsl(0 72% 51%); color: #fff; display: grid; place-items: center; border: 2px solid white; box-shadow: 0 1px 4px rgba(0,0,0,.3); }
+  .flash { animation: flash 2.2s ease-out; }
+  @keyframes flash { 0% { background: #fef9c3; } 100% { background: transparent; } }
+  .livedot { width: 8px; height: 8px; border-radius: 9999px; background: #16a34a; box-shadow: 0 0 0 0 #16a34a; animation: pulse2 1.6s infinite; }
+  @keyframes pulse2 { 0% { box-shadow: 0 0 0 0 rgba(22,163,74,.6);} 70% { box-shadow: 0 0 0 8px rgba(22,163,74,0);} 100% { box-shadow: 0 0 0 0 rgba(22,163,74,0);} }
+  .gap { background: repeating-linear-gradient(45deg, rgba(220,38,38,.18) 0 6px, rgba(220,38,38,.06) 6px 12px); border: 1px dashed rgba(220,38,38,.6); }
+  .toast { animation: tin .25s ease-out; }
+  @keyframes tin { from { transform: translateY(-8px); opacity: 0; } to { transform: none; opacity: 1; } }
+  .row-sel { background: hsl(45 100% 96%) !important; box-shadow: inset 3px 0 0 hsl(39 100% 50%); }
+  input[type=range] { accent-color: hsl(0 72% 51%); }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<!-- ═════════ Barra del MOCKUP (no es parte del diseño) ═════════ -->
+<div class="fixed bottom-4 left-1/2 z-[2000] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button class="prop whitespace-nowrap rounded-full px-3 py-1.5" data-go="A">A · Torre de control</button>
+  <button class="prop whitespace-nowrap rounded-full px-3 py-1.5" data-go="B">B · Operativo dividido</button>
+  <button class="prop whitespace-nowrap rounded-full px-3 py-1.5" data-go="C">C · Carriles de tiempo</button>
+  <span class="mx-1 h-5 w-px bg-border"></span>
+  <button id="play" class="grid h-7 w-7 place-items-center rounded-full bg-muted hover:bg-muted/70" title="Reproducir / pausar"><i data-lucide="pause" class="h-3.5 w-3.5"></i></button>
+  <select id="speed" class="rounded-full border bg-white px-2 py-1">
+    <option value="1">×1 real</option><option value="60" selected>×60</option><option value="300">×300</option>
+  </select>
+  <input id="scrub" type="range" class="w-40" />
+  <span id="clockLbl" class="w-12 font-mono font-semibold tabular-nums"></span>
+  <span class="pr-2 text-[11px] text-muted-foreground">Reproduce eventos reales · 13-dic</span>
+</div>
+
+<div id="toasts" class="pointer-events-none fixed right-4 top-[76px] z-[1500] flex w-80 flex-col gap-2"></div>
+
+<div class="flex min-h-screen">
+  <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground md:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="flex size-14 items-center justify-center overflow-hidden rounded-lg bg-sidebar-primary/10"><img src="/logo-app.png" alt="PMY App" class="size-full object-contain" /></div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.7.0</span></div>
+    </div>
+    <nav class="scroll-soft mt-3 flex-1 space-y-4 overflow-y-auto px-2 text-sm">
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">General</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="home" class="h-4 w-4"></i>Inicio</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layout-dashboard" class="h-4 w-4"></i>Dashboard</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Operaciones</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="package-open" class="h-4 w-4"></i>Desembarques</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="truck" class="h-4 w-4"></i>Salidas a ruta</a>
+        <a class="flex items-center gap-2 rounded-md bg-sidebar-accent/40 px-2 py-1.5 font-medium"><i data-lucide="radar" class="h-4 w-4"></i>Monitoreo en vivo<span class="ml-auto rounded bg-sidebar-primary px-1.5 text-[10px] font-semibold text-white">v2</span></a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5 text-sidebar-foreground/60"><i data-lucide="monitor" class="h-4 w-4"></i>Monitoreo (anterior)</a>
+      </div>
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Sistema</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="settings" class="h-4 w-4"></i>Configuración</a>
+      </div>
+    </nav>
+    <div class="flex items-center gap-2 border-t border-sidebar-border p-3">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-sidebar-primary text-xs font-semibold text-white">JL</div>
+      <div class="grid text-xs leading-tight"><span class="font-medium">Javier Laris</span><span class="text-muted-foreground">superadmin</span></div>
+    </div>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+    <!-- OperationHeader: filtros SIEMPRE aquí -->
+    <header class="sticky top-0 z-[1000] border-b border-border/60 bg-background/80 shadow-sm backdrop-blur-md">
+      <div class="flex items-center gap-3 px-3 py-2.5 md:px-6 md:py-3">
+        <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-sm ring-1 ring-primary/20"><i data-lucide="radar" class="h-5 w-5"></i></span>
+        <div class="min-w-0 flex-1">
+          <h1 class="text-lg font-semibold tracking-tight">Monitoreo en vivo</h1>
+          <p id="subtitle" class="truncate text-sm text-muted-foreground"></p>
+        </div>
+        <div class="hidden items-center gap-2 lg:flex">
+          <div class="relative">
+            <i data-lucide="search" class="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"></i>
+            <input id="q" placeholder="Buscar guía o destinatario…" class="h-9 w-64 rounded-md border bg-white pl-8 pr-10 text-sm outline-none focus:ring-2 focus:ring-ring/20" />
+            <kbd class="absolute right-2 top-2 rounded border bg-muted px-1 text-[10px] text-muted-foreground">/</kbd>
+            <div id="qres" class="absolute left-0 right-0 top-10 z-50 hidden overflow-hidden rounded-md border bg-white shadow-lg"></div>
+          </div>
+          <button class="flex h-9 items-center gap-2 rounded-md border bg-white px-3 text-sm"><i data-lucide="building-2" class="h-4 w-4 text-muted-foreground"></i>Bodega Obregon<i data-lucide="chevron-down" class="h-4 w-4 text-muted-foreground"></i></button>
+          <button class="flex h-9 items-center gap-2 rounded-md border bg-white px-3 text-sm"><i data-lucide="calendar" class="h-4 w-4 text-muted-foreground"></i>13/12/2026</button>
+          <div class="flex h-9 items-center gap-2 rounded-md border border-green-200 bg-green-50 px-3 text-xs text-green-800">
+            <span class="livedot"></span><span class="font-semibold">EN VIVO</span><span id="liveLbl" class="tabular-nums text-green-700"></span>
+          </div>
+        </div>
+        <button class="grid h-9 w-9 place-items-center rounded-full hover:bg-muted"><i data-lucide="bell" class="h-5 w-5"></i></button>
+      </div>
+    </header>
+
+    <!-- ═════════ A · TORRE DE CONTROL (mapa primero) ═════════ -->
+    <section data-view="A" class="relative h-[calc(100vh-65px)]">
+      <div id="mapA" class="absolute inset-0 z-0"></div>
+      <div class="absolute bottom-16 left-3 top-3 z-[500] flex w-80 flex-col gap-2">
+        <div id="kpiA" class="rounded-xl border bg-white/95 p-3 shadow-md backdrop-blur"></div>
+        <div id="listA" class="scroll-soft flex-1 space-y-2 overflow-y-auto pr-1"></div>
+      </div>
+      <div class="absolute right-3 top-3 z-[500] flex max-h-[52%] w-80 flex-col overflow-hidden rounded-xl border bg-white/95 shadow-md backdrop-blur">
+        <div class="flex items-center gap-2 border-b px-3 py-2 text-sm font-semibold"><i data-lucide="activity" class="h-4 w-4 text-primary"></i>Actividad en vivo<span class="ml-auto text-[11px] font-normal text-muted-foreground">FedEx · cada 20 s</span></div>
+        <div id="feedA" class="scroll-soft flex-1 overflow-y-auto"></div>
+      </div>
+      <div id="stripA" class="absolute bottom-16 left-[344px] right-3 z-[500] rounded-xl border bg-white/95 p-2.5 shadow-md backdrop-blur"></div>
+    </section>
+
+    <!-- ═════════ B · OPERATIVO DIVIDIDO (lista · detalle · mapa) ═════════ -->
+    <section data-view="B" class="grid h-[calc(100vh-65px)] grid-cols-[270px_1fr_430px] grid-rows-1 overflow-hidden">
+      <aside class="scroll-soft space-y-2 overflow-y-auto border-r bg-muted/30 p-3 pb-20">
+        <p class="px-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Rutas del día</p>
+        <div id="listB" class="space-y-2"></div>
+      </aside>
+      <div class="flex min-h-0 min-w-0 flex-col">
+        <div id="drvB" class="border-b bg-white p-4"></div>
+        <div id="tabsB" class="flex items-center gap-1 border-b px-4 py-2"></div>
+        <div id="tblB" class="scroll-soft flex-1 overflow-y-auto pb-20"></div>
+      </div>
+      <div class="flex min-h-0 flex-col border-l">
+        <div id="mapB" class="h-[56%] shrink-0"></div>
+        <div class="flex items-center gap-2 border-y px-3 py-2 text-sm font-semibold"><i data-lucide="activity" class="h-4 w-4 text-primary"></i>Actividad en vivo</div>
+        <div id="feedB" class="scroll-soft flex-1 overflow-y-auto pb-16"></div>
+      </div>
+    </section>
+
+    <!-- ═════════ C · CARRILES DE TIEMPO ═════════ -->
+    <section data-view="C" class="scroll-soft h-[calc(100vh-65px)] space-y-4 overflow-y-auto bg-muted/20 p-4 pb-24 md:p-6">
+      <div id="kpiC" class="grid grid-cols-2 gap-3 md:grid-cols-6"></div>
+      <div class="rounded-xl border bg-white shadow-sm">
+        <div class="flex items-center gap-3 border-b px-4 py-3">
+          <i data-lucide="gantt-chart" class="h-4 w-4 text-primary"></i><span class="text-sm font-semibold">Carriles por chofer · 08:00 – 18:00</span>
+          <div class="ml-auto flex items-center gap-3 text-[11px] text-muted-foreground">
+            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-green-600"></span>Entrega</span>
+            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-red-600"></span>DEX</span>
+            <span class="flex items-center gap-1"><span class="h-2.5 w-2.5 rounded-full bg-amber-500"></span>Parcial</span>
+            <span class="flex items-center gap-1"><span class="gap inline-block h-2.5 w-4 rounded-sm"></span>Sin actividad &gt; 30 min</span>
+            <span class="flex items-center gap-1"><span class="inline-block h-0 w-4 border-t-2 border-dashed border-slate-400"></span>Proyección</span>
+          </div>
+        </div>
+        <div id="lanesC" class="p-4"></div>
+      </div>
+      <div class="grid grid-cols-1 gap-4 xl:grid-cols-[1fr_420px]">
+        <div id="detC" class="overflow-hidden rounded-xl border bg-white shadow-sm"></div>
+        <div class="flex flex-col overflow-hidden rounded-xl border bg-white shadow-sm">
+          <div id="mapC" class="h-[300px] shrink-0"></div>
+          <div class="flex items-center gap-2 border-y px-3 py-2 text-sm font-semibold"><i data-lucide="activity" class="h-4 w-4 text-primary"></i>Actividad en vivo</div>
+          <div id="feedC" class="scroll-soft max-h-[300px] overflow-y-auto"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+/* ══════════════════ Motor: estado a la hora T a partir de eventos reales ══════════════════ */
+const D = window.MON_DATA, OFF = 7 * 3600e3;                       // Hermosillo = UTC-7 fijo
+const ms = s => Date.parse(s.replace(' ', 'T') + 'Z');
+const hm = t => new Date(t - OFF).toISOString().slice(11, 16);
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const tc = s => String(s || '').toLowerCase().replace(/\b\p{L}/gu, c => c.toUpperCase()).trim();
+const DEX = new Set(['direccion_incorrecta', 'cliente_no_disponible', 'rechazado', 'devuelto_a_fedex', 'cambio_fecha_solicitado', 'empresa_cerrada']);
+const LBL = { entregado: 'Entregado', en_ruta: 'En ruta', en_bodega: 'En ruta · scan 44', pendiente: 'Pendiente', direccion_incorrecta: 'DEX03 · Dirección incorrecta', cliente_no_disponible: 'DEX08 · Cliente no disponible', devuelto_a_fedex: 'Devuelto a FedEx', rechazado: 'DEX07 · Rechazado' };
+const SC = { done: '#16a34a', dex: '#dc2626', partial: '#f59e0b', pending: '#94a3b8' };
+const SL = { done: 'Entregada', dex: 'DEX', partial: 'Parcial', pending: 'Pendiente' };
+const COLORS = ['#2563eb', '#d97706', '#7c3aed'];
+const BASE = [27.4863, -109.9408];                                    // Bodega Obregon
+const TOWN = { 'VILLA JUAREZ': [27.1290, -109.8380], 'PUEBLO YAQUI': [27.3530, -110.0280] };
+const DAY0 = ms('2026-12-13 15:00:00'), DAY1 = ms('2026-12-14 01:00:00'); // 08:00–18:00 HMO
+const truck = '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18H9"/><path d="M19 18h2a1 1 0 0 0 1-1v-3.65a1 1 0 0 0-.22-.624l-3.48-4.35A1 1 0 0 0 17.52 8H14"/><circle cx="17" cy="18" r="2"/><circle cx="7" cy="18" r="2"/></svg>';
+const isFinal = s => s === 'entregado' || DEX.has(s);
+const dist = (a, b) => Math.hypot(a[0] - b[0], (a[1] - b[1]) * Math.cos(a[0] * Math.PI / 180));
+
+const R = D.routes.map((r, i) => {
+  r.i = i; r.color = COLORS[i % COLORS.length]; r.c0 = ms(r.created); r.name = tc(r.rt);
+  const g = new Map();
+  // La caché de geocodificación real trae muchas coordenadas fuera de zona (p. ej. Villa Juárez → Cancún).
+  // Las que caen lejos del poblado de la ruta se reubican alrededor de él y quedan marcadas "aprox.".
+  const town = TOWN[r.rt.trim().toUpperCase()];
+  r.pk.forEach(p => {
+    if (town && (!p.ll || dist(p.ll, town) > 0.12)) {
+      const k = (p.nm + p.ad).split('').reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
+      p.ll = [town[0] + ((k % 1000) / 1000 - .5) * .03, town[1] + ((Math.floor(k / 1000) % 1000) / 1000 - .5) * .03]; p.ap = true;
+    }
+    p.evs = p.ev.map(e => ({ s: e[0], x: e[1], t: ms(e[2]) }));
+    p.cmT = p.cm ? ms(p.cm) : null; p.r = r;
+    const k = (p.nm + '|' + p.ad + '|' + p.zp).toLowerCase();
+    if (!g.has(k)) g.set(k, { key: k, nm: p.nm, ad: p.ad, zp: p.zp, cy: p.cy, ll: p.ll, ap: p.ap, pk: [], r });
+    g.get(k).pk.push(p); p.stop = g.get(k);
+  });
+  r.stops = [...g.values()];
+  return r;
+});
+const ALLPK = R.flatMap(r => r.pk);
+const FEED = ALLPK.flatMap(p => p.evs.filter(e => e.t >= p.r.c0 && e.s !== 'en_ruta' && e.s !== 'en_bodega').map(e => ({ ...e, p }))).sort((a, b) => a.t - b.t);
+
+function stAt(p, T) { let s = 'en_ruta', t = null; for (const e of p.evs) if (e.t <= T) { s = e.s; t = e.t; } return { s, t }; }
+
+function snap(r, T) {
+  let done = 0, dex = 0, pend = 0, cod = 0, due = 0, scan = 0;
+  const visits = [];
+  r.stops.forEach(s => {
+    let d = 0, x = 0, last = 0;
+    s.pk.forEach(p => {
+      const st = stAt(p, T); p.cur = st.s; p.curT = st.t;
+      if (p.evs.some(e => e.s === 'en_bodega' && e.t <= T)) scan++;
+      if (st.s === 'entregado') { d++; done++; } else if (DEX.has(st.s)) { x++; dex++; } else { pend++; if (p.pay) cod += p.pay; if (p.cmT && p.cmT <= DAY1) due++; }
+      if (isFinal(st.s)) last = Math.max(last, st.t);
+    });
+    s.state = d === s.pk.length ? 'done' : d + x === s.pk.length ? 'dex' : d + x > 0 ? 'partial' : 'pending';
+    s.visitT = last || null;
+    if (s.visitT) visits.push(s);
+  });
+  visits.sort((a, b) => a.visitT - b.visitT);
+  visits.forEach((s, i) => s.seq = i + 1);
+  r.stops.forEach(s => { if (!s.visitT) s.seq = null; });
+  const lastV = visits[visits.length - 1], lastT = lastV ? lastV.visitT : r.c0;
+  const remaining = r.stops.filter(s => s.state === 'pending' || s.state === 'partial');
+  const from = lastV?.ll || BASE;
+  const next = remaining.filter(s => s.ll).sort((a, b) => dist(from, a.ll) - dist(from, b.ll))[0] || null;
+  const hrs = visits.length > 1 ? (T - visits[0].visitT) / 3.6e6 : 0;
+  const pace = hrs > 0.25 ? visits.length / hrs : null;
+  const avgGap = visits.length > 1 ? (lastV.visitT - visits[0].visitT) / (visits.length - 1) : 15 * 60e3;
+  const eta = remaining.length === 0 ? lastT : pace ? T + remaining.length / pace * 3.6e6 : null;
+  const idle = Math.max(0, (T - lastT) / 60e3);
+  const f = next ? Math.min(0.85, (T - lastT) / (avgGap * 1.2)) : 0;
+  const pos = next ? [from[0] + (next.ll[0] - from[0]) * f, from[1] + (next.ll[1] - from[1]) * f] : from;
+  const finished = remaining.length === 0;
+  const lastEv = FEED.filter(e => e.p.r === r && e.t <= T).pop();
+  return { r, T, done, dex, pend, cod, due, scan, total: r.pk.length, visits, lastV, lastT, lastEv, remaining, next, pace, eta, idle, pos, finished, started: T >= r.c0 };
+}
+
+/* ══════════════════ Estado global y reloj ══════════════════ */
+const ST = { view: 'A', sel: 0, selStop: null, T: ms('2026-12-13 19:00:00'), playing: true, speed: 60, tab: 'all', expanded: new Set(), seenFeed: 0, alerted: new Set() };
+let S = [];
+
+/* ══════════════════ Piezas compartidas ══════════════════ */
+function bar(s) {
+  const w = n => (n / s.total * 100).toFixed(1) + '%';
+  return `<div class="flex h-2 overflow-hidden rounded-full bg-slate-200"><span style="width:${w(s.done)}" class="bg-green-600"></span><span style="width:${w(s.dex)}" class="bg-red-600"></span></div>`;
+}
+function idleBadge(s, big) {
+  if (s.finished) return `<span class="inline-flex items-center gap-1 rounded-full bg-green-100 px-2 py-0.5 text-[11px] font-medium text-green-800">✓ Terminó ${hm(s.lastT)}</span>`;
+  if (!s.started) return `<span class="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-600">Sin salir</span>`;
+  const m = Math.round(s.idle);
+  if (!s.visits.length) return `<span class="rounded-full bg-sky-100 px-2 py-0.5 text-[11px] font-medium text-sky-800">En camino · ${m} min</span>`;
+  const cls = m >= 40 ? 'bg-red-100 text-red-800' : m >= 25 ? 'bg-amber-100 text-amber-800' : 'bg-green-100 text-green-800';
+  return `<span class="inline-flex items-center gap-1 rounded-full ${cls} px-2 py-0.5 text-[11px] font-medium">${m >= 25 ? '⚠ ' : ''}${m >= 25 ? 'Sin actividad' : 'Activo'} · ${m} min</span>`;
+}
+function routeCard(s, sel) {
+  const r = s.r;
+  return `<button data-route="${r.i}" class="w-full rounded-xl border bg-white p-3 text-left shadow-sm transition hover:shadow-md ${sel ? 'ring-2' : ''}" style="${sel ? `--tw-ring-color:${r.color}` : ''}">
+    <div class="flex items-center gap-2"><span class="h-2.5 w-2.5 shrink-0 rounded-full" style="background:${r.color}"></span><span class="truncate text-sm font-semibold">${esc(r.name)}</span><span class="ml-auto font-mono text-[10px] text-muted-foreground">${r.tn}</span></div>
+    <div class="mt-0.5 truncate text-xs text-muted-foreground">${esc(tc(r.drv))} · ${esc(r.veh)}</div>
+    <div class="mt-2">${bar(s)}</div>
+    <div class="mt-1.5 flex items-center justify-between text-[11px] tabular-nums"><span><b class="text-green-700">${s.done}</b> entreg. · <b class="text-red-700">${s.dex}</b> DEX · <b>${s.pend}</b> pend.</span><span class="font-semibold">${Math.round(s.done / s.total * 100)}%</span></div>
+    <div class="mt-2 flex items-center justify-between gap-2">${idleBadge(s)}<span class="text-[11px] text-muted-foreground">${s.finished ? '' : s.eta ? 'Fin est. <b class="text-foreground">' + hm(s.eta) + '</b>' : 'Fin est. —'}</span></div>
+  </button>`;
+}
+function feedHtml(limit) {
+  const items = FEED.filter(e => e.t <= ST.T).slice(-limit).reverse();
+  if (!items.length) return `<p class="p-4 text-center text-xs text-muted-foreground">Aún sin eventos.</p>`;
+  return items.map(e => {
+    const fresh = e.t > ST.T - ST.speed * 4000;
+    const c = e.s === 'entregado' ? 'bg-green-600' : DEX.has(e.s) ? 'bg-red-600' : 'bg-slate-400';
+    return `<button data-pkg="${e.p.t}" class="flex w-full gap-2.5 border-b px-3 py-2 text-left text-xs hover:bg-muted/50 ${fresh ? 'flash' : ''}">
+      <span class="w-9 shrink-0 font-mono text-muted-foreground">${hm(e.t)}</span><span class="mt-1 h-2 w-2 shrink-0 rounded-full ${c}"></span>
+      <span class="min-w-0 flex-1"><span class="font-medium">${esc(LBL[e.s] || e.s)}</span> <span class="rounded px-1 text-[10px] text-white" style="background:${e.p.r.color}">${esc(e.p.r.name)}</span><span class="block truncate text-muted-foreground">${e.p.t} · ${esc(e.p.nm)} · ${esc(e.p.ad)}</span></span></button>`;
+  }).join('');
+}
+function stopPopup(st) {
+  return `<div class="min-w-[230px] text-xs"><div class="font-semibold">${esc(st.nm)}</div><div class="text-muted-foreground">${esc(st.ad)}, CP ${esc(st.zp)}${st.ap ? ' <span class="text-amber-700">(ubicación aprox.)</span>' : ''}</div>
+    <div class="mt-1 text-[11px]">${st.seq ? 'Parada #' + st.seq + ' · ' + hm(st.visitT) : 'Sin visitar'}</div>
+    <div class="mt-1.5 space-y-0.5">${st.pk.map(p => `<div class="flex justify-between gap-3"><span class="font-mono">${p.t}</span><span class="${p.cur === 'entregado' ? 'text-green-700' : DEX.has(p.cur) ? 'text-red-700' : 'text-slate-600'}">${esc(LBL[p.cur] || p.cur)}${p.curT && isFinal(p.cur) ? ' ' + hm(p.curT) : ''}</span></div>`).join('')}</div></div>`;
+}
+function statusChip(p) {
+  const cls = p.cur === 'entregado' ? 'bg-green-100 text-green-800' : DEX.has(p.cur) ? 'bg-red-100 text-red-800' : p.cur === 'en_bodega' ? 'bg-sky-100 text-sky-800' : 'bg-slate-100 text-slate-700';
+  return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}">${esc(LBL[p.cur] || p.cur)}</span>`;
+}
+function stopChip(st) {
+  const cls = { done: 'bg-green-100 text-green-800', dex: 'bg-red-100 text-red-800', partial: 'bg-amber-100 text-amber-800', pending: 'bg-slate-100 text-slate-700' }[st.state];
+  return `<span class="whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-medium ${cls}">${SL[st.state]}</span>`;
+}
+
+/* Tabla de paradas (B y C): remesas agrupadas, expandibles a guías */
+function orderedStops(s) {
+  const from = s.lastV?.ll || BASE;
+  const pend = s.remaining.slice().sort((a, b) => (a.ll && b.ll ? dist(from, a.ll) - dist(from, b.ll) : a.ll ? -1 : 1));
+  const vis = s.visits.slice().reverse();
+  return [...pend, ...vis];
+}
+function stopsTable(s, compact) {
+  const tab = ST.tab;
+  let rows = orderedStops(s);
+  if (tab === 'pend') rows = rows.filter(x => x.state === 'pending' || x.state === 'partial');
+  if (tab === 'done') rows = rows.filter(x => x.state === 'done');
+  if (tab === 'dex') rows = rows.filter(x => x.state === 'dex' || x.pk.some(p => DEX.has(p.cur)));
+  if (tab === 'due') rows = rows.filter(x => x.pk.some(p => !isFinal(p.cur) && p.cmT && p.cmT <= DAY1));
+  if (!rows.length) return `<p class="p-8 text-center text-sm text-muted-foreground">Sin paradas en este filtro.</p>`;
+  return `<table class="w-full text-sm"><thead class="sticky top-0 z-10 bg-white text-left text-xs text-muted-foreground shadow-[0_1px_0_hsl(0_0%_89.8%)]"><tr>
+    <th class="w-10 px-3 py-2 font-medium">#</th><th class="w-14 py-2 font-medium">Hora</th><th class="py-2 font-medium">Destinatario / dirección</th><th class="w-16 py-2 text-center font-medium">Guías</th><th class="w-28 py-2 font-medium">Estatus</th>${compact ? '' : '<th class="w-28 py-2 font-medium">Compromiso</th>'}</tr></thead><tbody>
+    ${rows.map(st => {
+      const open = ST.expanded.has(st.key), isNext = st === s.next, sel = ST.selStop === st;
+      const dueN = st.pk.filter(p => !isFinal(p.cur) && p.cmT && p.cmT <= DAY1).length;
+      return `<tr data-stop="${esc(st.key)}" class="cursor-pointer border-b hover:bg-muted/40 ${sel ? 'row-sel' : ''}">
+        <td class="px-3 py-2 text-xs text-muted-foreground">${st.seq ? st.seq : isNext ? '<span class="rounded bg-sky-600 px-1 text-[10px] font-semibold text-white">SIG</span>' : '—'}</td>
+        <td class="py-2 font-mono text-xs">${st.visitT ? hm(st.visitT) : ''}</td>
+        <td class="max-w-0 py-2 pr-2"><div class="truncate font-medium">${esc(st.nm)}</div><div class="truncate text-xs text-muted-foreground">${esc(st.ad)} · CP ${esc(st.zp)}${!st.ll ? ' · <span class="text-amber-700">sin ubicación</span>' : st.ap ? ' · <span class="text-amber-700">aprox.</span>' : ''}</div></td>
+        <td class="py-2 text-center"><span class="inline-flex items-center gap-1 rounded border px-1.5 text-xs">${st.pk.length}<i data-lucide="${open ? 'chevron-up' : 'chevron-down'}" class="h-3 w-3"></i></span></td>
+        <td class="py-2">${stopChip(st)}</td>
+        ${compact ? '' : `<td class="py-2 text-xs">${dueN ? `<span class="rounded bg-red-50 px-1.5 py-0.5 font-medium text-red-700">${dueN} vence hoy</span>` : '<span class="text-muted-foreground">—</span>'}</td>`}
+      </tr>${open ? st.pk.map(p => `<tr class="border-b bg-muted/30 text-xs"><td></td><td class="py-1.5 font-mono">${p.curT && isFinal(p.cur) ? hm(p.curT) : ''}</td><td class="py-1.5"><span class="font-mono">${p.t}</span>${p.pay ? ` · <span class="font-medium text-amber-700">COD $${p.pay.toLocaleString('es-MX')}</span>` : ''}</td><td></td><td class="py-1.5" colspan="2">${statusChip(p)}</td></tr>`).join('') : ''}`;
+    }).join('')}</tbody></table>`;
+}
+function tabsHtml(s) {
+  const n = (f) => orderedStops(s).filter(f).length;
+  const T = [['all', 'Todas', s.r.stops.length], ['pend', 'Pendientes', n(x => x.state === 'pending' || x.state === 'partial')], ['done', 'Entregadas', n(x => x.state === 'done')], ['dex', 'DEX', n(x => x.state === 'dex' || x.pk.some(p => DEX.has(p.cur)))], ['due', 'Vencen hoy', n(x => x.pk.some(p => !isFinal(p.cur) && p.cmT && p.cmT <= DAY1))]];
+  return T.map(([k, l, c]) => `<button data-tab="${k}" class="whitespace-nowrap rounded-md px-3 py-1.5 text-sm ${ST.tab === k ? 'bg-foreground text-white' : 'text-muted-foreground hover:bg-muted'}">${l} <span class="ml-1 rounded-full ${ST.tab === k ? 'bg-white/20' : 'bg-muted'} px-1.5 text-[11px]">${c}</span></button>`).join('');
+}
+
+/* ══════════════════ Mapa (Leaflet) ══════════════════ */
+function MapCtl(el) {
+  const m = L.map(el, { zoomControl: false, attributionControl: false }).setView(BASE, 11);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', { maxZoom: 19 }).addTo(m);
+  L.control.zoom({ position: 'bottomright' }).addTo(m);
+  L.marker(BASE, { icon: L.divIcon({ className: '', html: '<div class="base"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4"><path d="M3 21V8l9-5 9 5v13"/><path d="M9 21v-6h6v6"/></svg></div>', iconSize: [26, 26], iconAnchor: [13, 13] }) }).addTo(m).bindTooltip('Bodega Obregon');
+  const L_ = R.map(r => {
+    const path = L.polyline([], { color: r.color, weight: 4, opacity: .85 }).addTo(m);
+    const ahead = L.polyline([], { color: r.color, weight: 2, dashArray: '6 6', opacity: .9 }).addTo(m);
+    const mk = r.stops.filter(s => s.ll).map(st => {
+      const c = L.circleMarker(st.ll, { radius: 6, weight: 2, color: '#fff', fillOpacity: 1 }).addTo(m);
+      c.on('click', () => { selectStop(st); });
+      c.bindPopup(() => stopPopup(st), { closeButton: false });
+      return [st, c];
+    });
+    const drv = L.marker(BASE, { zIndexOffset: 1000, icon: L.divIcon({ className: '', html: `<div class="drv" style="--c:${r.color}">${truck}</div>`, iconSize: [30, 30], iconAnchor: [15, 15] }) }).addTo(m);
+    drv.bindTooltip('', { direction: 'top', offset: [0, -14] });
+    drv.on('click', () => selectRoute(r.i, true));
+    return { path, ahead, mk, drv };
+  });
+  const api = {
+    m,
+    update() {
+      R.forEach(r => {
+        const s = S[r.i], o = L_[r.i], on = ST.sel === r.i;
+        const op = on ? 1 : .3;
+        o.mk.forEach(([st, c]) => c.setStyle({ fillColor: SC[st.state], fillOpacity: op, opacity: op, radius: st === s.next ? 8 : st === ST.selStop ? 9 : 6, color: st === ST.selStop ? '#111' : st === s.next ? r.color : '#fff', weight: st === ST.selStop || st === s.next ? 3 : 2 }));
+        o.path.setLatLngs(s.started ? [BASE, ...s.visits.filter(v => v.ll).map(v => v.ll)] : []).setStyle({ opacity: on ? .85 : .2 });
+        o.ahead.setLatLngs(s.next && s.started ? [s.pos, s.next.ll] : []).setStyle({ opacity: on ? .9 : .2 });
+        o.drv.setLatLng(s.started ? s.pos : BASE).setOpacity(on ? 1 : .55);
+        const el = o.drv.getElement()?.firstChild; if (el) el.classList.toggle('idle', !s.finished && s.visits.length && s.idle >= 40);
+        o.drv.setTooltipContent(`<b>${esc(tc(r.drv))}</b><br>${s.finished ? 'Ruta terminada' : 'Posición estimada · ' + Math.round(s.idle) + ' min desde último escaneo'}`);
+      });
+    },
+    fitRoute(i) { const pts = R[i].stops.filter(s => s.ll).map(s => s.ll); m.fitBounds(L.latLngBounds([...pts, BASE]), { padding: [40, 40] }); },
+    fitAll(pad) { m.fitBounds(L.latLngBounds([BASE, ...ALLPK.filter(p => p.ll).map(p => p.ll)]), { paddingTopLeft: pad?.[0] || [30, 30], paddingBottomRight: pad?.[1] || [30, 30] }); },
+    focusStop(st) { if (!st.ll) return; m.flyTo(st.ll, 15, { duration: .6 }); const e = L_[st.r.i].mk.find(x => x[0] === st); if (e) setTimeout(() => e[1].openPopup(), 650); },
+  };
+  return api;
+}
+const MAPS = {};
+function ensureMap(v) {
+  if (MAPS[v]) { setTimeout(() => MAPS[v].m.invalidateSize(), 50); return MAPS[v]; }
+  const mc = MapCtl(document.getElementById('map' + v)); MAPS[v] = mc;
+  setTimeout(() => { mc.m.invalidateSize(); v === "A" ? mc.fitAll([[350, 40], [350, 150]]) : mc.fitRoute(ST.sel); }, 300);
+  return mc;
+}
+
+/* ══════════════════ Vistas ══════════════════ */
+function totals() {
+  const t = { total: 0, done: 0, dex: 0, pend: 0, due: 0, idle: 0, cod: 0 };
+  S.forEach(s => { t.total += s.total; t.done += s.done; t.dex += s.dex; t.pend += s.pend; t.due += s.due; t.cod += s.cod; if (!s.finished && s.visits.length && s.idle >= 30) t.idle++; });
+  return t;
+}
+const VIEWS = {
+  A() {
+    const t = totals();
+    kpiA.innerHTML = `<div class="flex items-center justify-between"><span class="text-xs font-medium text-muted-foreground">Bodega Obregon · ${S.length} rutas</span><span class="text-xs font-semibold">${Math.round(t.done / t.total * 100)}%</span></div>
+      <div class="mt-2 grid grid-cols-4 gap-1 text-center"><div><div class="text-lg font-bold tabular-nums">${t.total}</div><div class="text-[10px] text-muted-foreground">Paquetes</div></div><div><div class="text-lg font-bold tabular-nums text-green-700">${t.done}</div><div class="text-[10px] text-muted-foreground">Entregados</div></div><div><div class="text-lg font-bold tabular-nums text-red-700">${t.dex}</div><div class="text-[10px] text-muted-foreground">DEX</div></div><div><div class="text-lg font-bold tabular-nums">${t.pend}</div><div class="text-[10px] text-muted-foreground">Pendientes</div></div></div>
+      ${t.idle ? `<div class="mt-2 rounded-md bg-red-50 px-2 py-1 text-[11px] font-medium text-red-700">⚠ ${t.idle} chofer(es) sin actividad &gt; 30 min</div>` : ''}`;
+    listA.innerHTML = S.map(s => routeCard(s, ST.sel === s.r.i)).join('');
+    feedA.innerHTML = feedHtml(40);
+    const s = S[ST.sel], seq = [...s.visits, ...s.remaining];
+    stripA.innerHTML = `<div class="flex items-center gap-3 text-xs"><span class="h-2.5 w-2.5 rounded-full" style="background:${s.r.color}"></span><b>${esc(s.r.name)}</b><span class="text-muted-foreground">${s.visits.length}/${s.r.stops.length} paradas</span>
+        ${s.next ? `<span class="ml-2 flex min-w-0 items-center gap-1 truncate text-muted-foreground"><span class="rounded bg-sky-600 px-1 text-[10px] font-semibold text-white">SIGUIENTE PROBABLE</span> <button data-stopk="${esc(s.next.key)}" class="truncate font-medium text-foreground hover:underline">${esc(s.next.nm)} · ${esc(s.next.ad)}</button></span>` : ''}
+        <span class="ml-auto shrink-0">${s.pace ? `Ritmo <b>${s.pace.toFixed(1)}</b> paradas/h` : ''}</span></div>
+      <div class="scroll-soft mt-2 flex gap-1 overflow-x-auto pb-1">${seq.map(st => `<button data-stopk="${esc(st.key)}" title="${esc(st.nm)} — ${esc(st.ad)}" class="h-7 min-w-[28px] shrink-0 rounded-md px-1 text-[11px] font-semibold text-white ${st === ST.selStop ? 'ring-2 ring-black ring-offset-1' : ''} ${st === s.next ? 'ring-2 ring-sky-500 ring-offset-1' : ''}" style="background:${SC[st.state]}">${st.seq || '·'}</button>`).join('')}</div>`;
+    ensureMap('A').update();
+  },
+  B() {
+    listB.innerHTML = S.map(s => routeCard(s, ST.sel === s.r.i)).join('');
+    const s = S[ST.sel], r = s.r, ini = tc(r.drv).split(' ').slice(0, 2).map(w => w[0]).join('');
+    const kp = (l, v, c = '') => `<div class="rounded-lg border px-3 py-2"><div class="text-[11px] text-muted-foreground">${l}</div><div class="text-lg font-bold tabular-nums ${c}">${v}</div></div>`;
+    drvB.innerHTML = `<div class="flex flex-wrap items-center gap-4">
+        <div class="grid h-12 w-12 place-items-center rounded-full text-sm font-bold text-white" style="background:${r.color}">${ini}</div>
+        <div class="min-w-0"><div class="flex items-center gap-2"><span class="text-base font-semibold">${esc(tc(r.drv))}</span>${idleBadge(s)}</div>
+          <div class="text-xs text-muted-foreground">${esc(r.name)} · ${esc(r.veh)} · Salida ${hm(r.c0)} · guía ${r.tn}</div>
+          <div class="mt-1 text-xs">${s.lastEv ? `Último evento <b>${hm(s.lastEv.t)}</b> · ${esc(LBL[s.lastEv.s] || s.lastEv.s)} · ${esc(s.lastEv.p.nm)}` : 'Sin eventos aún'}</div></div>
+        <div class="ml-auto flex gap-2"><button class="flex h-9 items-center gap-2 rounded-md border px-3 text-sm hover:bg-muted"><i data-lucide="phone" class="h-4 w-4"></i>Llamar</button><button class="flex h-9 items-center gap-2 rounded-md bg-green-600 px-3 text-sm text-white hover:bg-green-700"><i data-lucide="message-circle" class="h-4 w-4"></i>WhatsApp</button></div>
+      </div>
+      <div class="mt-3 grid grid-cols-3 gap-2 md:grid-cols-6">${kp('Paquetes', s.total)}${kp('Entregados', s.done + ` <span class="text-xs font-medium text-muted-foreground">${Math.round(s.done / s.total * 100)}%</span>`, 'text-green-700')}${kp('DEX', s.dex, 'text-red-700')}${kp('Pendientes', s.pend)}${kp('Ritmo', s.pace ? s.pace.toFixed(1) + '<span class="text-xs font-medium text-muted-foreground"> /h</span>' : '—')}${kp('Fin estimado', s.finished ? '✓ ' + hm(s.lastT) : s.eta ? hm(s.eta) : '—')}</div>`;
+    tabsB.innerHTML = tabsHtml(s) + `<span class="ml-auto hidden whitespace-nowrap text-xs text-muted-foreground 2xl:inline">Pendientes ordenadas por cercanía al chofer</span>`;
+    tblB.innerHTML = stopsTable(s, false);
+    feedB.innerHTML = feedHtml(40);
+    ensureMap('B').update();
+  },
+  C() {
+    const t = totals(), paceAvg = S.filter(s => s.pace).reduce((a, s, _, A) => a + s.pace / A.length, 0);
+    const k = (l, v, sub, c = '') => `<div class="rounded-xl border bg-white p-3 shadow-sm"><div class="text-xs text-muted-foreground">${l}</div><div class="mt-1 text-2xl font-bold tabular-nums ${c}">${v}</div><div class="text-[11px] text-muted-foreground">${sub}</div></div>`;
+    kpiC.innerHTML = k('Paquetes en ruta', t.total, `${S.length} rutas activas`) + k('Entregados', t.done, Math.round(t.done / t.total * 100) + '% del total', 'text-green-700') + k('DEX', t.dex, (t.dex / t.total * 100).toFixed(1) + '% tasa', 'text-red-700') + k('Pendientes', t.pend, `${t.due} vencen hoy`) + k('Ritmo promedio', paceAvg ? paceAvg.toFixed(1) : '—', 'paradas por hora') + k('Inactivos', t.idle, 'choferes > 30 min', t.idle ? 'text-red-700' : '');
+    const X = tt => Math.max(0, Math.min(100, (tt - DAY0) / (DAY1 - DAY0) * 100));
+    const hours = Array.from({ length: 11 }, (_, i) => DAY0 + i * 3.6e6);
+    const lanes = S.map(s => {
+      const r = s.r, on = ST.sel === r.i, endT = s.finished ? s.lastT : ST.T;
+      const gaps = []; let prev = s.visits[0]?.visitT;
+      s.visits.forEach(v => { if (prev && v.visitT - prev > 30 * 60e3) gaps.push([prev, v.visitT]); prev = v.visitT; });
+      if (!s.finished && s.visits.length && ST.T - s.lastT > 30 * 60e3) gaps.push([s.lastT, ST.T]);
+      return `<div data-route="${r.i}" class="group grid cursor-pointer grid-cols-[210px_1fr] items-center gap-3 rounded-lg px-2 py-2 ${on ? 'bg-amber-50 ring-1 ring-amber-300' : 'hover:bg-muted/50'}">
+        <div class="min-w-0"><div class="flex items-center gap-2"><span class="h-2.5 w-2.5 rounded-full" style="background:${r.color}"></span><span class="truncate text-sm font-semibold">${esc(r.name)}</span><span class="ml-auto text-xs font-semibold tabular-nums">${Math.round(s.done / s.total * 100)}%</span></div><div class="truncate text-[11px] text-muted-foreground">${esc(tc(r.drv))}</div><div class="mt-1">${idleBadge(s)}</div></div>
+        <div class="relative h-10 rounded-md bg-slate-100">
+          ${s.started ? `<div class="absolute inset-y-3 rounded" style="left:${X(r.c0)}%;width:${X(endT) - X(r.c0)}%;background:${r.color}22;border:1px solid ${r.color}55"></div>` : ''}
+          ${gaps.map(([a, b]) => `<div class="gap absolute inset-y-1 rounded" style="left:${X(a)}%;width:${X(b) - X(a)}%" title="Sin actividad ${Math.round((b - a) / 60e3)} min"><span class="absolute -top-0.5 left-1 text-[9px] font-semibold text-red-700">${Math.round((b - a) / 60e3)}m</span></div>`).join('')}
+          ${!s.finished && s.eta && s.eta > ST.T ? `<div class="absolute top-1/2 border-t-2 border-dashed border-slate-400" style="left:${X(ST.T)}%;width:${X(s.eta) - X(ST.T)}%"></div><div class="absolute -top-1 rounded bg-slate-700 px-1 text-[9px] font-semibold text-white" style="left:calc(${X(s.eta)}% - 18px)">${hm(s.eta)}</div>` : ''}
+          ${s.visits.map(v => `<button data-stopk="${esc(v.key)}" title="#${v.seq} ${hm(v.visitT)} · ${esc(v.nm)}" class="absolute top-1/2 h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white shadow hover:scale-150 ${v === ST.selStop ? 'ring-2 ring-black' : ''}" style="left:${X(v.visitT)}%;background:${SC[v.state]}"></button>`).join('')}
+        </div></div>`;
+    }).join('');
+    lanesC.innerHTML = `<div class="relative">
+        <div class="grid grid-cols-[210px_1fr] gap-3 px-2 pb-1"><div></div><div class="relative h-4 text-[10px] text-muted-foreground">${hours.map(h => `<span class="absolute -translate-x-1/2" style="left:${X(h)}%">${hm(h)}</span>`).join('')}</div></div>
+        <div class="space-y-1">${lanes}</div>
+        <div class="pointer-events-none absolute bottom-0 top-4 grid w-full grid-cols-[210px_1fr] gap-3 px-2"><div></div><div class="relative"><div class="absolute bottom-0 top-0 w-0.5 bg-primary" style="left:${X(ST.T)}%"><span class="absolute -top-4 -translate-x-1/2 rounded bg-primary px-1 text-[9px] font-semibold text-white">AHORA ${hm(ST.T)}</span></div></div></div>
+      </div>`;
+    const s = S[ST.sel];
+    detC.innerHTML = `<div class="flex items-center gap-3 border-b px-4 py-3"><span class="h-2.5 w-2.5 rounded-full" style="background:${s.r.color}"></span><span class="text-sm font-semibold">${esc(s.r.name)} · ${esc(tc(s.r.drv))}</span><span class="text-xs text-muted-foreground">${s.r.stops.length} paradas · ${s.total} guías</span><button class="ml-auto flex h-8 items-center gap-1.5 rounded-md border px-2.5 text-xs hover:bg-muted"><i data-lucide="file-spreadsheet" class="h-3.5 w-3.5"></i>Exportar</button></div>
+      <div class="flex gap-1 border-b px-4 py-2">${tabsHtml(s)}</div><div class="scroll-soft max-h-[420px] overflow-y-auto">${stopsTable(s, true)}</div>`;
+    feedC.innerHTML = feedHtml(30);
+    ensureMap('C').update();
+  },
+};
+
+/* ══════════════════ Interacción ══════════════════ */
+function render() {
+  S = R.map(r => snap(r, ST.T));
+  const t = totals();
+  subtitle.textContent = `Rutas y paquetes en tiempo real · ${t.done}/${t.total} entregados · ${t.dex} DEX`;
+  VIEWS[ST.view]();
+  lucide.createIcons();
+  clockLbl.textContent = hm(ST.T);
+  scrub.value = ST.T;
+  liveLbl.textContent = `${hm(ST.T)} · act. hace ${Math.floor((ST.T / 1000) % 20)} s`;
+  alerts();
+}
+function alerts() {
+  const fresh = FEED.filter(e => e.t <= ST.T && e.t > ST.lastT0 && DEX.has(e.s));
+  fresh.forEach(e => toast('red', `${LBL[e.s]}`, `${e.p.r.name} · ${e.p.t} · ${e.p.nm}`));
+  S.forEach(s => { const k = s.r.i + ':' + s.lastT; if (!s.finished && s.visits.length && s.idle >= 40 && !ST.alerted.has(k)) { ST.alerted.add(k); toast('amber', `${tc(s.r.drv)} sin actividad 40 min`, `${s.r.name} · último escaneo ${hm(s.lastT)}`); } });
+  ST.lastT0 = ST.T;
+}
+function toast(c, title, body) {
+  const el = document.createElement('div');
+  el.className = `toast pointer-events-auto rounded-lg border bg-white p-3 text-xs shadow-lg border-l-4 ${c === 'red' ? 'border-l-red-600' : 'border-l-amber-500'}`;
+  el.innerHTML = `<div class="font-semibold">${esc(title)}</div><div class="mt-0.5 text-muted-foreground">${esc(body)}</div>`;
+  toasts.prepend(el); setTimeout(() => el.remove(), 6000);
+  while (toasts.children.length > 3) toasts.lastChild.remove();
+}
+function selectRoute(i, fit) { ST.sel = +i; ST.selStop = null; ST.tab = ST.tab || 'all'; render(); if (fit && MAPS[ST.view]) MAPS[ST.view].fitRoute(ST.sel); }
+function selectStop(st) {
+  if (ST.sel !== st.r.i) ST.sel = st.r.i;
+  ST.selStop = st; ST.expanded.add(st.key); render();
+  MAPS[ST.view]?.focusStop(st);
+  const row = document.querySelector(`[data-view="${ST.view}"] tr[data-stop="${CSS.escape(st.key)}"]`); row?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+}
+const stopByKey = k => R.flatMap(r => r.stops).find(s => s.key === k);
+document.addEventListener('click', e => {
+  const go = e.target.closest('[data-go]'); if (go) { setView(go.dataset.go); return; }
+  const rt = e.target.closest('[data-route]'); const sk = e.target.closest('[data-stopk]');
+  if (sk) { selectStop(stopByKey(sk.dataset.stopk)); return; }
+  if (rt) { selectRoute(rt.dataset.route, true); return; }
+  const tb = e.target.closest('[data-tab]'); if (tb) { ST.tab = tb.dataset.tab; render(); return; }
+  const tr = e.target.closest('tr[data-stop]');
+  if (tr) { const st = stopByKey(tr.dataset.stop); if (ST.selStop === st) { ST.expanded.has(st.key) ? ST.expanded.delete(st.key) : ST.expanded.add(st.key); render(); return; } ST.selStop = st; ST.expanded.add(st.key); render(); MAPS[ST.view]?.focusStop(st); return; }
+  const pk = e.target.closest('[data-pkg]'); if (pk) { const p = ALLPK.find(x => x.t === pk.dataset.pkg); qres.classList.add('hidden'); q.value = ''; selectStop(p.stop); return; }
+  if (!e.target.closest('#q')) qres.classList.add('hidden');
+});
+function setView(v) {
+  ST.view = v; document.querySelectorAll('[data-view]').forEach(x => x.classList.toggle('on', x.dataset.view === v));
+  document.querySelectorAll('.prop').forEach(x => x.classList.toggle('on', x.dataset.go === v));
+  render();
+}
+/* Búsqueda global por guía / destinatario */
+q.addEventListener('input', () => {
+  const v = q.value.trim().toLowerCase();
+  if (v.length < 3) { qres.classList.add('hidden'); return; }
+  const hits = ALLPK.filter(p => p.t.includes(v) || p.nm.toLowerCase().includes(v) || p.ad.toLowerCase().includes(v)).slice(0, 7);
+  qres.innerHTML = hits.length ? hits.map(p => `<button data-pkg="${p.t}" class="flex w-full items-center gap-2 border-b px-3 py-2 text-left text-xs hover:bg-muted"><span class="font-mono">${p.t}</span><span class="min-w-0 flex-1 truncate text-muted-foreground">${esc(p.nm)} · ${esc(p.r.name)}</span>${statusChip(p)}</button>`).join('') : '<p class="p-3 text-xs text-muted-foreground">Sin coincidencias</p>';
+  qres.classList.remove('hidden');
+});
+document.addEventListener('keydown', e => { if (e.key === '/' && document.activeElement !== q) { e.preventDefault(); q.focus(); } if (e.key === 'Escape') { qres.classList.add('hidden'); q.blur(); } });
+
+/* Reloj de reproducción (solo mockup) */
+scrub.min = DAY0; scrub.max = DAY1; scrub.step = 60000;
+scrub.addEventListener('input', () => { ST.T = +scrub.value; ST.lastT0 = ST.T; render(); });
+speed.addEventListener('change', () => ST.speed = +speed.value);
+play.addEventListener('click', () => { ST.playing = !ST.playing; play.innerHTML = `<i data-lucide="${ST.playing ? 'pause' : 'play'}" class="h-3.5 w-3.5"></i>`; lucide.createIcons(); });
+setInterval(() => { if (!ST.playing) return; ST.T = Math.min(DAY1, ST.T + ST.speed * 1000); render(); }, 1000);
+
+ST.lastT0 = ST.T;
+setView('A');
+</script>
+</body>
+</html>
