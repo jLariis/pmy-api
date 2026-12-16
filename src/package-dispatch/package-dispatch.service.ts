@@ -508,47 +508,10 @@ export class PackageDispatchService {
   }
 
   /**
-   * Rutas ACTIVAS (EN_PROGRESO) de una sucursal, para el tablero de monitoreo en
-   * tiempo real. Solo lo necesario para la lista (sin `history`/relaciones pesadas).
-   */
-  async findActiveBySubsidiary(subsidiaryId: string) {
-    const dispatches = await this.packageDispatchRepository
-      .createQueryBuilder('dispatch')
-      .leftJoinAndSelect('dispatch.vehicle', 'vehicle')
-      .leftJoinAndSelect('dispatch.drivers', 'drivers')
-      .leftJoinAndSelect('dispatch.routes', 'routes')
-      .leftJoinAndSelect('dispatch.shipments', 'shipments')
-      .leftJoinAndSelect('dispatch.chargeShipments', 'chargeShipments')
-      .where('dispatch.subsidiaryId = :subsidiaryId', { subsidiaryId })
-      .andWhere('dispatch.status = :status', { status: DispatchStatus.EN_PROGRESO })
-      .orderBy('dispatch.createdAt', 'DESC')
-      .getMany();
-
-    return dispatches.map((d) => {
-      // Guías normales + cargas (F2) cuentan igual como "parada" para el monitoreo.
-      const all = [...(d.shipments || []), ...(d.chargeShipments || [])];
-      const delivered = all.filter((s) => TERMINAL_SHIPMENT_STATUSES.includes(s.status as any)).length;
-      return {
-        id: d.id,
-        trackingNumber: d.trackingNumber,
-        createdAt: d.createdAt,
-        startTime: d.startTime,
-        kms: d.kms,
-        driverNames: (d.drivers || []).map((dr) => dr.name).join(', ') || null,
-        vehiclePlate: d.vehicle?.plateNumber || null,
-        routeNames: (d.routes || []).map((r) => r.name).join(', ') || null,
-        totalStops: all.length,
-        delivered,
-        pending: all.length - delivered,
-      };
-    });
-  }
-
-  /**
    * TODAS las rutas (cualquier estatus salvo canceladas) de una sucursal en un
    * día dado (hora Hermosillo, UTC-7 fijo), para el tablero general de
-   * monitoreo. A diferencia de `findActiveBySubsidiary` no filtra por
-   * EN_PROGRESO — el tablero también debe mostrar las ya cerradas del día.
+   * Monitoreo en vivo: no filtra por EN_PROGRESO — el tablero también
+   * debe mostrar las ya cerradas del día.
    */
   async findBySubsidiaryAndDate(subsidiaryId: string, date: string) {
     const start = DateTime.fromISO(date, { zone: 'America/Hermosillo' }).startOf('day').toJSDate();
