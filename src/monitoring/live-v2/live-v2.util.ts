@@ -173,3 +173,79 @@ export function resolvePackage(
 /** Id estable de un evento final: el mismo venga de la BD o de FedEx en vivo (así no se duplica). */
 export const eventKey = (dispatchId: string, trackingNumber: string, status: string) =>
   `${dispatchId}:${trackingNumber}:${norm(status)}`;
+
+// ─── R3: riesgo de Local Delay y semáforo de la ruta ───
+
+export type DueBucket = 'backlog' | 'overdue' | 'soon' | 'today' | 'later';
+export const DUE_SOON_MS = 45 * 60_000;
+
+/**
+ * Compromiso de una guía PENDIENTE respecto a "ahora":
+ *  - backlog: venció ANTES del día monitoreado (rezago que se volvió a mandar)
+ *  - overdue: venció hoy y sigue sin entregarse (Local Delay)
+ *  - soon:    vence en ≤ 45 min
+ *  - today:   vence más tarde hoy
+ *  - later:   vence otro día
+ */
+export function dueBucket(commit: number | null, now: number, dayStart: number, dayEnd: number): DueBucket | null {
+  if (commit == null || isNaN(commit)) return null;
+  if (commit < dayStart) return 'backlog';
+  if (commit < now) return 'overdue';
+  if (commit - now <= DUE_SOON_MS) return 'soon';
+  if (commit <= dayEnd) return 'today';
+  return 'later';
+}
+
+export type AlertSeverity = 'critical' | 'warning' | 'info';
+export type RouteSeverity = 'crit' | 'warn' | 'normal' | 'done';
+export interface RouteAlert {
+  severity: AlertSeverity;
+  code: 'overdue' | 'due_soon' | 'long_gap' | 'stalled' | 'exceptions' | 'no_scan' | 'backlog';
+  /** Cuántas guías/paradas, o minutos (long_gap / stalled). */
+  value: number;
+  from?: string | null;
+  to?: string | null;
+}
+
+export interface AlertInput {
+  closed: boolean;
+  phase: RoutePhase;
+  overdue: number; dueSoon: number; backlog: number;
+  longestGap: { minutes: number; from: string | null; to: string | null } | null;
+  visited: number; idleMinutes: number;
+  dexStops: number; noScan: number;
+}
+
+/**
+ * Alertas accionables de la ruta y su semáforo (mismo criterio que el monitoreo
+ * experimental). El REZAGO vencido (compromiso de días anteriores) se informa
+ * aparte y NO pone la ruta en rojo: si no, casi todas estarían críticas todo el día.
+ */
+export function routeAlerts(i: AlertInput): { alerts: RouteAlert[]; severity: RouteSeverity } {
+  if (i.closed) return { alerts: [], severity: 'done' };
+  const a: RouteAlert[] = [];
+  if (i.overdue) a.push({ severity: 'critical', code: 'overdue', value: i.overdue });
+  if (i.dueSoon) a.push({ severity: 'warning', code: 'due_soon', value: i.dueSoon });
+  if (i.longestGap && i.longestGap.minutes >= 30) {
+    a.push({ severity: i.longestGap.minutes >= 60 ? 'critical' : 'warning', code: 'long_gap', value: Math.round(i.longestGap.minutes), from: i.longestGap.from, to: i.longestGap.to });
+  }
+  if (i.phase === 'route' && i.visited > 0 && i.idleMinutes >= 45) {
+    a.push({ severity: i.idleMinutes >= 90 ? 'critical' : 'warning', code: 'stalled', value: Math.round(i.idleMinutes) });
+  }
+  if (i.dexStops) a.push({ severity: 'info', code: 'exceptions', value: i.dexStops });
+  if (i.noScan) a.push({ severity: 'info', code: 'no_scan', value: i.noScan });
+  if (i.backlog) a.push({ severity: 'info', code: 'backlog', value: i.backlog });
+  const order: Record<AlertSeverity, number> = { critical: 0, warning: 1, info: 2 };
+  a.sort((x, y) => order[x.severity] - order[y.severity]);
+  const severity: RouteSeverity = a.some((x) => x.severity === 'critical') ? 'crit' : a.some((x) => x.severity === 'warning') ? 'warn' : 'normal';
+  return { alerts: a, severity };
+}
+
+/** Promedio entre llegadas consecutivas y el hueco más largo (minutos). */
+export function stopGaps(arrivals: { at: number; label: string | null }[]): { avgMinutes: number | null; longest: { minutes: number; from: string | null; to: string | null } | null } {
+  const v = arrivals.slice().sort((x, y) => x.at - y.at);
+  const gaps = v.slice(1).map((s, k) => ({ minutes: (s.at - v[k].at) / 60_000, from: v[k].label, to: s.label }));
+  if (!gaps.length) return { avgMinutes: null, longest: null };
+  const longest = gaps.reduce((m, g) => (g.minutes > m.minutes ? g : m));
+  return { avgMinutes: Math.round(gaps.reduce((s, g) => s + g.minutes, 0) / gaps.length), longest: { ...longest, minutes: Math.round(longest.minutes) } };
+}

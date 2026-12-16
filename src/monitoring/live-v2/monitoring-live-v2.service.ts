@@ -9,7 +9,7 @@ import { PackageDispatchService } from 'src/package-dispatch/package-dispatch.se
 import { MonitoringService, stopKeyOf } from '../monitoring.service';
 import {
   FINAL, DEX, DELIVERED, arrivalByStop, paceStopsPerHour, filterOutlierCoords, haversineKm, estimateReturnMinutes, routePhase, stopStateOf, LatLng,
-  resolvePackage, eventKey, DbFinal,
+  resolvePackage, eventKey, DbFinal, dueBucket, routeAlerts, stopGaps, DueBucket,
 } from './live-v2.util';
 
 const TZ = 'America/Hermosillo';
@@ -185,6 +185,8 @@ export class MonitoringLiveV2Service {
       this.dispatchDetails(list.map((d) => d.id)),
     ]);
     const limit = pLimit(3);
+    const dayStartMs = this.dayStart(date).getTime();
+    const isToday = date === DateTime.now().setZone(TZ).toISODate();
 
     const routes = await Promise.all(list.map((d) => limit(async () => {
       const live: any = await this.monitoring.getLiveRouteStatus(d.id).catch((e) => {
@@ -208,6 +210,7 @@ export class MonitoringLiveV2Service {
             trackingNumber: p.trackingNumber, status: r.status, isCharge: p.isCharge,
             statusAt: r.statusAt ?? (FINAL.has(r.status) ? null : p.lastScanAt ?? null),
             exceptionCode: r.exceptionCode, previous: r.previous,
+            carrier: p.carrier ? String(p.carrier).toLowerCase() : null, hasScanToday: !!p.hasScanToday,
             commitDateTime: p.commitDateTime, payment: p.payment, recipientPhone: p.recipientPhone ?? null,
           };
         });
@@ -244,6 +247,24 @@ export class MonitoringLiveV2Service {
 
       const allPk = stops.flatMap((s: any) => s.packages);
       const det = details.get(d.id);
+
+      // R3 — riesgo de Local Delay (el rezago de días anteriores va aparte), cobros,
+      // escaneo de la sucursal de hoy, huecos y semáforo de la ruta.
+      const pend = allPk.filter((p: any) => !FINAL.has(p.status));
+      const buckets = pend.map((p: any) => dueBucket(p.commitDateTime ? Date.parse(p.commitDateTime) : null, now, dayStartMs, dayEnd));
+      const nb = (b: DueBucket) => buckets.filter((x: DueBucket | null) => x === b).length;
+      const withPay = allPk.filter((p: any) => p.payment && Number(p.payment.amount) > 0);
+      const sumPay = (list: any[]) => Math.round(list.reduce((a, p) => a + Number(p.payment.amount), 0) * 100) / 100;
+      const cashTotal = sumPay(withPay), cashCollected = sumPay(withPay.filter((p: any) => DELIVERED.has(p.status)));
+      // El escaneo "de hoy" solo tiene sentido viendo el día de hoy.
+      const noScan = isToday ? pend.filter((p: any) => p.carrier === 'fedex' && !p.hasScanToday).length : 0;
+      const gapsInfo = stopGaps(visited.map((s: any) => ({ at: Date.parse(s.arrivalAt), label: s.recipientName || s.recipientAddress || null })));
+      const risk = { overdue: nb('overdue'), dueSoon: nb('soon'), dueToday: nb('overdue') + nb('soon') + nb('today'), backlog: nb('backlog') };
+      const { alerts, severity } = routeAlerts({
+        closed: ph.phase === 'closed', phase: ph.phase, overdue: risk.overdue, dueSoon: risk.dueSoon, backlog: risk.backlog,
+        longestGap: gapsInfo.longest, visited: visited.length, idleMinutes: ph.idleMinutes,
+        dexStops: stops.filter((s: any) => s.state === 'dex').length, noScan,
+      });
       return {
         vehicle: det?.vehicle ?? null, routeCodes: det?.routeCodes ?? [], drivers: det?.drivers ?? [], createdByName: det?.createdByName ?? null,
         id: live.id, trackingNumber: live.trackingNumber, routeNames: live.routeNames, driverNames: live.driverNames,
@@ -259,9 +280,18 @@ export class MonitoringLiveV2Service {
           delivered: allPk.filter((p: any) => DELIVERED.has(p.status)).length,
           dex: allPk.filter((p: any) => DEX.has(p.status)).length,
           pending: allPk.filter((p: any) => !FINAL.has(p.status)).length,
-          dueToday: allPk.filter((p: any) => !FINAL.has(p.status) && p.commitDateTime && Date.parse(p.commitDateTime) <= dayEnd).length,
+          dueToday: risk.dueToday,
           paymentsPendingTotal: live.analysis.paymentsPendingTotal ?? 0,
         },
+        risk,
+        cash: { collected: cashCollected, total: cashTotal, pending: Math.round((cashTotal - cashCollected) * 100) / 100, count: withPay.length },
+        scanCode: live.scanCode ?? null, scanApplies: isToday, noScan,
+        counts: {
+          normal: allPk.filter((p: any) => !p.isCharge).length, f2: allPk.filter((p: any) => p.isCharge).length,
+          fedex: allPk.filter((p: any) => p.carrier === 'fedex').length, dhl: allPk.filter((p: any) => p.carrier === 'dhl').length,
+        },
+        gaps: gapsInfo,
+        alerts, severity,
         stops,
       };
     })));

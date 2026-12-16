@@ -8,6 +8,9 @@ import {
   paceStopsPerHour,
   resolvePackage,
   eventKey,
+  dueBucket,
+  routeAlerts,
+  stopGaps,
 } from './live-v2.util';
 
 const T = (hhmm: string) => new Date(`2026-12-13T${hhmm}:00Z`).getTime();
@@ -142,5 +145,52 @@ describe('resolvePackage', () => {
   });
   it('el id del evento es el mismo venga de donde venga', () => {
     expect(eventKey('d1', '123', 'Entregado')).toBe(eventKey('d1', '123', 'entregado'));
+  });
+});
+
+describe('dueBucket (riesgo de Local Delay)', () => {
+  const dayStart = T('07:00'), dayEnd = dayStart + 86_400_000 - 1, now = T('20:00');
+  it('separa el rezago de días anteriores de lo vencido hoy', () => {
+    expect(dueBucket(dayStart - 1, now, dayStart, dayEnd)).toBe('backlog');
+    expect(dueBucket(T('19:00'), now, dayStart, dayEnd)).toBe('overdue');
+  });
+  it('por vencer (≤45 min), hoy, otro día, sin compromiso', () => {
+    expect(dueBucket(T('20:30'), now, dayStart, dayEnd)).toBe('soon');
+    expect(dueBucket(T('23:00'), now, dayStart, dayEnd)).toBe('today');
+    expect(dueBucket(dayEnd + 1, now, dayStart, dayEnd)).toBe('later');
+    expect(dueBucket(null, now, dayStart, dayEnd)).toBeNull();
+  });
+});
+
+describe('routeAlerts (semáforo)', () => {
+  const base = { closed: false, phase: 'route' as const, overdue: 0, dueSoon: 0, backlog: 0, longestGap: null, visited: 3, idleMinutes: 5, dexStops: 0, noScan: 0 };
+  it('el rezago se informa pero NO pone la ruta en rojo', () => {
+    const r = routeAlerts({ ...base, backlog: 12 });
+    expect(r.severity).toBe('normal');
+    expect(r.alerts).toEqual([{ severity: 'info', code: 'backlog', value: 12 }]);
+  });
+  it('vencidas hoy → crítica; por vencer → atención', () => {
+    expect(routeAlerts({ ...base, overdue: 1 }).severity).toBe('crit');
+    expect(routeAlerts({ ...base, dueSoon: 2 }).severity).toBe('warn');
+  });
+  it('huecos y falta de actividad: 30/60 y 45/90 min', () => {
+    expect(routeAlerts({ ...base, longestGap: { minutes: 35, from: 'A', to: 'B' } }).severity).toBe('warn');
+    expect(routeAlerts({ ...base, longestGap: { minutes: 70, from: 'A', to: 'B' } }).severity).toBe('crit');
+    expect(routeAlerts({ ...base, idleMinutes: 50 }).severity).toBe('warn');
+    expect(routeAlerts({ ...base, idleMinutes: 95 }).severity).toBe('crit');
+    expect(routeAlerts({ ...base, phase: 'returning', idleMinutes: 95 }).severity).toBe('normal');
+  });
+  it('cerrada: sin alertas', () => expect(routeAlerts({ ...base, closed: true, overdue: 5 })).toEqual({ alerts: [], severity: 'done' }));
+  it('ordena crítico → atención → info', () => {
+    const r = routeAlerts({ ...base, noScan: 2, dueSoon: 1, overdue: 1 });
+    expect(r.alerts.map((a) => a.code)).toEqual(['overdue', 'due_soon', 'no_scan']);
+  });
+});
+
+describe('stopGaps', () => {
+  it('promedio y hueco más largo entre llegadas', () => {
+    const g = stopGaps([{ at: T('10:00'), label: 'A' }, { at: T('10:20'), label: 'B' }, { at: T('11:30'), label: 'C' }]);
+    expect(g).toEqual({ avgMinutes: 45, longest: { minutes: 70, from: 'B', to: 'C' } });
+    expect(stopGaps([{ at: T('10:00'), label: 'A' }])).toEqual({ avgMinutes: null, longest: null });
   });
 });
