@@ -383,19 +383,43 @@ export class MonitoringService {
     return unloadings;
   }
 
+  /**
+   * Agrega `shipmentData.lastEventDate` (último estatus guardado de cada guía) a
+   * un listado de Monitoreo, con una consulta agrupada por tipo de guía.
+   * Antes el Excel del frontend lo obtenía consultando a FedEx guía por guía.
+   */
+  private async attachLastEventDates<T extends { shipmentData?: any }>(rows: T[]): Promise<T[]> {
+    if (!Array.isArray(rows) || !rows.length) return rows;
+    const normalIds = rows.filter((r) => r.shipmentData?.id && !r.shipmentData.isCharge).map((r) => r.shipmentData.id);
+    const chargeIds = rows.filter((r) => r.shipmentData?.id && r.shipmentData.isCharge).map((r) => r.shipmentData.id);
+    const last = new Map<string, Date>();
+    const load = async (ids: string[], col: 'shipmentId' | 'chargeShipmentId') => {
+      for (let i = 0; i < ids.length; i += 1000) {
+        const part = ids.slice(i, i + 1000);
+        const res: any[] = await this.dataSource.query(
+          `SELECT ${col} AS refId, MAX(timestamp) AS lastTs FROM shipment_status WHERE ${col} IN (${part.map(() => '?').join(',')}) GROUP BY ${col}`,
+          part,
+        );
+        for (const r of res) if (r.refId) last.set(String(r.refId), r.lastTs);
+      }
+    };
+    await Promise.all([normalIds.length ? load(normalIds, 'shipmentId') : null, chargeIds.length ? load(chargeIds, 'chargeShipmentId') : null]);
+    for (const r of rows) {
+      if (r.shipmentData?.id) r.shipmentData.lastEventDate = last.get(r.shipmentData.id) ?? null;
+    }
+    return rows;
+  }
+
   async getInfoFromPackageDispatch(packageDispatchId: string) {
-    const packageDispatch = await this.packageDispatchService.findShipmentsByDispatchId(packageDispatchId);
-    return packageDispatch;
+    return this.attachLastEventDates(await this.packageDispatchService.findShipmentsByDispatchId(packageDispatchId));
   }
 
   async getInfoFromConsolidated(consolidatedId: string) {
-    const packages = await this.consolidatedService.findShipmentsByConsolidatedId(consolidatedId);
-    return packages;
+    return this.attachLastEventDates(await this.consolidatedService.findShipmentsByConsolidatedId(consolidatedId));
   }
 
   async getInfoFromUnloading(unloadingId: string) {
-    const packages = await this.unloadingService.findShipmentsByUnloadingId(unloadingId);
-    return packages; 
+    return this.attachLastEventDates(await this.unloadingService.findShipmentsByUnloadingId(unloadingId));
   }
 
   async updateFedexFromConsolidated(consolidatedId: string) {
@@ -468,13 +492,15 @@ export class MonitoringService {
   }
 
   async findPakageDispatchByDriverAndDate(driverId: string, startDate: string, endDate: string, subsidiaryId: string) {
-    const packageDispatch = await this.packageDispatchService.findPakageDispatchByDriverAndDate(driverId, startDate, endDate, subsidiaryId);
-    return packageDispatch; 
+    return this.attachLastEventDates(
+      await this.packageDispatchService.findPakageDispatchByDriverAndDate(driverId, startDate, endDate, subsidiaryId),
+    );
   }
 
   async findPakageDispatchByDateRange(startDate: string, endDate: string, subsidiaryId: string) {
-    const packageDispatch = await this.packageDispatchService.findPakageDispatchByDateRange(startDate, endDate, subsidiaryId);
-    return packageDispatch; 
+    return this.attachLastEventDates(
+      await this.packageDispatchService.findPakageDispatchByDateRange(startDate, endDate, subsidiaryId),
+    );
   }
 
   async generateDriverReportExcel(startDate: string, endDate: string, subsidiaryId: string) {

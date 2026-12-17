@@ -27,7 +27,6 @@ export class MonitoringController {
     @Query('startDate') startDate: string,
     @Query('endDate') endDate: string,
   ) {
-    console.log("🚀 ~ MonitoringController ~ getPackageDispatchByDriverAndDate ~ driverId:", driverId)
     return this.monitoringService.findPakageDispatchByDriverAndDate(
       driverId,
       startDate,
@@ -48,7 +47,6 @@ export class MonitoringController {
 
   @Get('unloading/:subdiaryId')
   findUnloadingBySubsidiary(@Param('subdiaryId') subdiaryId: string) {
-    console.log("🚀 ~ MonitoringController ~ findUnloadingBySubsidiary ~ subdiaryId:", subdiaryId)
     return this.monitoringService.getUnloadingsBySubsidiary(subdiaryId);
   }
 
@@ -141,7 +139,6 @@ export class MonitoringController {
     @Query('endDate') endDate: string,
     @Query('subsidiaryId') subsidiaryId: string,
   ): Promise<StreamableFile> {
-    console.log("🚀 ~ MonitoringController ~ downloadReport ~ startDate:", startDate)
 
     const buffer = await this.monitoringService.generateDriverReportExcel(
       startDate,

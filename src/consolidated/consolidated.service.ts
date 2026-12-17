@@ -14,6 +14,8 @@ import {
   OperationalConsolidatedRow,
   OperationalGroupRow,
 } from 'src/dashboard/consolidated-package-rollup';
+import { loadLatestDexCodes } from '../common/utils/latest-dex-codes.util';
+import { buildMissingScanCodeReport } from '../common/utils/missing-scan-code.util';
 
 /** "Este consolidado ya se subió en Vía Larga (Alma, 30/09/2026 10:47). …" */
 export function otherSubsidiaryMessage(other: { subsidiaryName: string; createdByName: string | null; createdAt: Date }): string {
@@ -852,29 +854,9 @@ export class ConsolidatedService {
     };
 
     // ========= 🔥 Helper: obtener dexCode =========
-    const getDexCode = async (shipmentId: string, status: string) => {
-      const rejectedStatuses = [
-        'rechazado',
-        'no_entregado',
-        'direccion_incorrecta',
-        'cliente_no_encontrado',
-        'cambio_fecha_solicitado'
-      ];
-
-      if (!rejectedStatuses.includes(status)) {
-        return null;
-      }
-
-      const row = await this.shipmentStatusRepository
-        .createQueryBuilder('ss')
-        .select('ss.exceptionCode', 'exceptionCode')
-        .where('ss.shipmentId = :shipmentId', { shipmentId })
-        .orderBy('ss.createdAt', 'DESC')
-        .limit(1)
-        .getRawOne();
-
-      return row?.exceptionCode ?? null;
-    };
+    // Código DEX: una sola consulta para todas las guías (antes, una por guía).
+    const dexCodes = await loadLatestDexCodes(this.shipmentStatusRepository, shipments, chargeShipments);
+    const getDexCode = async (shipmentId: string, _status: string) => dexCodes.get(shipmentId) ?? null;
 
     // ========= 🔥 MAPEO FINAL CORREGIDO =========
     const mapShipment = async (shipment: any, isCharge: boolean) => {
@@ -1209,183 +1191,22 @@ export class ConsolidatedService {
     return shipmentsForFedex;
   }
 
-  async getShipmentsWithout67ByConsolidated(id: string){
-    const shipmentsWithout67 = [];
-
-    const shipments = await this.shipmentRepository.find({
-      where: { consolidatedId: id, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: [
-        'statusHistory',
-      ],
-    });
-
-    console.log("📦 Shipments encontrados:", shipments.length);
-
-    const chargeShipments = await this.chargeShipmentRepository.find({
-      where: { consolidatedId: id, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: [
-        'statusHistory',
-      ],
-    });
-
-    console.log("⚡ ChargeShipments encontrados:", chargeShipments.length);
-
-    const allShipments = [...shipments, ...chargeShipments];
-
-    for (const shipment of allShipments) {
-        try {
-          if (!shipment.statusHistory || shipment.statusHistory.length === 0) {
-            shipmentsWithout67.push({
-              trackingNumber: shipment.trackingNumber,
-              currentStatus: shipment.status,
-              statusHistoryCount: 0,
-              exceptionCodes: [],
-              firstStatusDate: null,
-              lastStatusDate: null,
-              comment: 'Sin historial de estados',
-            });
-            continue;
-          }
-
-          const sortedHistory = shipment.statusHistory.sort(
-            (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-          );
-
-          const hasExceptionCode67 = sortedHistory.some(status => 
-            status.exceptionCode === '67'
-          );
-
-          if (!hasExceptionCode67) {
-            const firstStatus = sortedHistory[0];
-            const lastStatus = sortedHistory[sortedHistory.length - 1];
-
-            const exceptionCodes = sortedHistory
-              .map(h => h.exceptionCode)
-              .filter(code => code !== null && code !== undefined);
-
-            shipmentsWithout67.push({
-              trackingNumber: shipment.trackingNumber,
-              recipientAddress: shipment.recipientAddress,
-              recipientName: shipment.recipientName,
-              recipientCity: shipment.recipientCity,
-              recipientZip: shipment.recipientZip,
-              currentStatus: shipment.status,
-              commitDateTime: shipment.commitDateTime,
-              statusHistoryCount: sortedHistory.length,
-              exceptionCodes: [...new Set(exceptionCodes)],
-              firstStatusDate: firstStatus?.timestamp,
-              lastStatusDate: lastStatus?.timestamp,
-              comment: 'No tiene exceptionCode 67',
-            });
-          }
-
-        } catch (error) {
-          shipmentsWithout67.push({
-            trackingNumber: shipment.trackingNumber,
-            currentStatus: shipment.status,
-            statusHistoryCount: 0,
-            exceptionCodes: [],
-            firstStatusDate: null,
-            lastStatusDate: null,
-            comment: `Error: ${error.message}`,
-          });
-        }
-      }
-
-    return { 
-      count: shipmentsWithout67.length,
-      shipments: shipmentsWithout67
-    };
-
+  async getShipmentsWithout67ByConsolidated(id: string) {
+    const where: any = { consolidatedId: id, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) };
+    const [shipments, chargeShipments] = await Promise.all([
+      this.shipmentRepository.find({ where }),
+      this.chargeShipmentRepository.find({ where }),
+    ]);
+    return buildMissingScanCodeReport(this.shipmentRepository, shipments, chargeShipments, '67');
   }
 
   async getShipmentsWithout44ByConsolidated(id: string) {
-    const shipmentsWithout44 = [];
-
-    // 1. Obtener embarques normales
-    const shipments = await this.shipmentRepository.find({
-      where: { consolidatedId: id, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: ['statusHistory'],
-    });
-
-    // 2. Obtener embarques de carga (ChargeShipments)
-    const chargeShipments = await this.chargeShipmentRepository.find({
-      where: { consolidatedId: id, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: ['statusHistory'],
-    });
-
-    console.log("📦 Shipments encontrados:", shipments.length);
-    console.log("⚡ ChargeShipments encontrados:", chargeShipments.length);
-
-    const allShipments = [...shipments, ...chargeShipments];
-
-    for (const shipment of allShipments) {
-      try {
-        // Caso: No hay historial de estados
-        if (!shipment.statusHistory || shipment.statusHistory.length === 0) {
-          shipmentsWithout44.push({
-            trackingNumber: shipment.trackingNumber,
-            currentStatus: shipment.status,
-            statusHistoryCount: 0,
-            exceptionCodes: [],
-            firstStatusDate: null,
-            lastStatusDate: null,
-            comment: 'Sin historial de estados',
-          });
-          continue;
-        }
-
-        // Ordenar historial por fecha
-        const sortedHistory = shipment.statusHistory.sort(
-          (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-        );
-
-        // --- CAMBIO CLAVE: Validar código 44 ---
-        const hasExceptionCode44 = sortedHistory.some(status => 
-          status.exceptionCode === '44'
-        );
-
-        if (!hasExceptionCode44) {
-          const firstStatus = sortedHistory[0];
-          const lastStatus = sortedHistory[sortedHistory.length - 1];
-
-          const exceptionCodes = sortedHistory
-            .map(h => h.exceptionCode)
-            .filter(code => code !== null && code !== undefined);
-
-          shipmentsWithout44.push({
-            trackingNumber: shipment.trackingNumber,
-            recipientAddress: shipment.recipientAddress,
-            recipientName: shipment.recipientName,
-            recipientCity: shipment.recipientCity,
-            recipientZip: shipment.recipientZip,
-            currentStatus: shipment.status,
-            commitDateTime: shipment.commitDateTime,
-            statusHistoryCount: sortedHistory.length,
-            exceptionCodes: [...new Set(exceptionCodes)],
-            firstStatusDate: firstStatus?.timestamp,
-            lastStatusDate: lastStatus?.timestamp,
-            comment: 'No tiene exceptionCode 44',
-          });
-        }
-
-      } catch (error) {
-        shipmentsWithout44.push({
-          trackingNumber: shipment.trackingNumber,
-          currentStatus: shipment.status,
-          statusHistoryCount: 0,
-          exceptionCodes: [],
-          firstStatusDate: null,
-          lastStatusDate: null,
-          comment: `Error: ${error.message}`,
-        });
-      }
-    }
-
-    return { 
-      count: shipmentsWithout44.length,
-      shipments: shipmentsWithout44
-    };
+    const where: any = { consolidatedId: id, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) };
+    const [shipments, chargeShipments] = await Promise.all([
+      this.shipmentRepository.find({ where }),
+      this.chargeShipmentRepository.find({ where }),
+    ]);
+    return buildMissingScanCodeReport(this.shipmentRepository, shipments, chargeShipments, '44');
   }
 
 }
