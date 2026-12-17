@@ -22,6 +22,8 @@ import { buildUnloadingData, UnloadingInput, UnloadingPackage } from 'src/docume
 import { ConsolidatedInitItemDto, UnloadingSessionInitDto } from './dto/unloading-session-init.dto';
 import { ValidatedOneDto } from './dto/validate-one.dto';
 import { assertSubsidiaryAccess, finalStatusReason, looksLikePdf, looksLikeXlsx, normalizeClientRequestId, safeAttachmentName, UnloadingUser } from './unloading-access.util';
+import { loadLatestDexCodes } from '../common/utils/latest-dex-codes.util';
+import { buildMissingScanCodeReport } from '../common/utils/missing-scan-code.util';
 
 
 @Injectable()
@@ -788,6 +790,7 @@ export class UnloadingService {
         vehicle: {
           id: true,
           plateNumber: true,
+          code: true,
           name: true,
         },
         subsidiary: {
@@ -801,33 +804,33 @@ export class UnloadingService {
 
     if (!unloadings.length) return [];
 
-    const results = await Promise.all(
-      unloadings.map(async (unloading) => {
-        // Buscar Shipments y ChargeShipments ligados al unloading
-        const [shipments, chargeShipments] = await Promise.all([
-          this.shipmentRepository.find({
-            where: { unloading: { id: unloading.id } },
-          }),
-          this.chargeShipmentRepository.find({
-            where: { unloading: { id: unloading.id } },
-          }),
-        ]);
+    // Número de paquetes por desembarque: dos conteos agrupados en la BD
+    // (antes se cargaban TODAS las guías de cada desembarque solo para contarlas).
+    const ids = unloadings.map((u) => u.id);
+    const placeholders = ids.map(() => '?').join(',');
+    const [shipCounts, chargeCounts]: any[][] = await Promise.all([
+      this.unloadingRepository.query(
+        `SELECT unloadingId AS id, COUNT(*) AS n FROM shipment WHERE unloadingId IN (${placeholders}) GROUP BY unloadingId`,
+        ids,
+      ),
+      this.unloadingRepository.query(
+        `SELECT unloadingId AS id, COUNT(*) AS n FROM charge_shipment WHERE unloadingId IN (${placeholders}) GROUP BY unloadingId`,
+        ids,
+      ),
+    ]);
+    const countById = new Map<string, number>();
+    for (const r of [...shipCounts, ...chargeCounts]) {
+      countById.set(String(r.id), (countById.get(String(r.id)) ?? 0) + Number(r.n));
+    }
 
-        // Calcular número total de paquetes
-        const numberOfPackages = shipments.length + chargeShipments.length;
-
-        return {
-          id: unloading.id,
-          trackingNumber: unloading.trackingNumber,
-          date: unloading.date,
-          subsidiary: unloading.subsidiary,
-          vehicle: unloading.vehicle,
-          numberOfPackages,
-        };
-      }),
-    );
-
-    return results;
+    return unloadings.map((unloading) => ({
+      id: unloading.id,
+      trackingNumber: unloading.trackingNumber,
+      date: unloading.date,
+      subsidiary: unloading.subsidiary,
+      vehicle: unloading.vehicle,
+      numberOfPackages: countById.get(unloading.id) ?? 0,
+    }));
   }
 
   async findAllBySubsidiary(
@@ -866,6 +869,7 @@ export class UnloadingService {
         'vehicle.id',
         'vehicle.plateNumber',
         'vehicle.name',
+        'vehicle.code',
         'subsidiary.id',
         'subsidiary.name',
       ])
@@ -1858,29 +1862,19 @@ export class UnloadingService {
     };
 
     // ========= 🔥 Helper: obtener dexCode =========
-    const getDexCode = async (shipmentId: string, status: string) => {
-      const rejectedStatuses = [
-        'rechazado',
-        'no_entregado',
-        'direccion_incorrecta',
-        'cliente_no_encontrado',
-        'cambio_fecha_solicitado'
-      ];
+    // Código DEX: una sola consulta para todas las guías (antes, una por guía).
+    const dexCodes = await loadLatestDexCodes(this.shipmentStatusRepository, shipments, chargeShipments);
+    const getDexCode = async (shipmentId: string, _status: string) => dexCodes.get(shipmentId) ?? null;
 
-      if (!rejectedStatuses.includes(status)) {
-        return null;
-      }
-
-      const row = await this.shipmentStatusRepository
-        .createQueryBuilder('ss')
-        .select('ss.exceptionCode', 'exceptionCode')
-        .where('ss.shipmentId = :shipmentId', { shipmentId })
-        .orderBy('ss.createdAt', 'DESC')
-        .limit(1)
-        .getRawOne();
-
-      return row?.exceptionCode ?? null;
-    };
+    // Consolidados por consNumber: una sola consulta (antes, una por guía).
+    const consNumbers = Array.from(
+      new Set([...shipments, ...chargeShipments].map((s: any) => s.consNumber).filter(Boolean)),
+    );
+    const consolidatedByNumber = new Map<string, any>();
+    if (consNumbers.length) {
+      const list = await this.consolidatedReporsitory.find({ where: { consNumber: In(consNumbers) } });
+      for (const c of list) if (!consolidatedByNumber.has(c.consNumber)) consolidatedByNumber.set(c.consNumber, c);
+    }
 
     // ===================================================
     // MAPEO
@@ -1897,13 +1891,9 @@ export class UnloadingService {
           ? dispatch.drivers[0].name
           : null;
 
-      // Consolidated manual por consNumber
-      let consolidated = null;
-      if (shipment.consNumber) {
-        consolidated = await this.consolidatedReporsitory.findOne({
-          where: { consNumber: shipment.consNumber },
-        });
-      }
+      const consolidated = shipment.consNumber
+        ? consolidatedByNumber.get(shipment.consNumber) ?? null
+        : null;
 
       // =============================
       // NUEVO: Calculamos valores
@@ -1978,6 +1968,7 @@ export class UnloadingService {
               driver: driverName,
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }
@@ -2129,183 +2120,21 @@ export class UnloadingService {
     return shipmentsForFedex;
   }
 
-  async getShipmentsWithout67ByUnloading(id: string){
-    const shipmentsWithout67 = [];
-
-    const shipments = await this.shipmentRepository.find({
-      where: { unloading: { id } , status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: [
-        'statusHistory'
-      ],
-    });
-
-    this.logger.debug("📦 Shipments encontrados:", shipments.length);
-
-    const chargeShipments = await this.chargeShipmentRepository.find({
-      where: { unloading: { id } , status: Not(In(TERMINAL_SHIPMENT_STATUSES))},
-      relations: [
-        'statusHistory',
-      ],
-    });
-
-    this.logger.debug("⚡ ChargeShipments encontrados:", chargeShipments.length);
-
-    const allShipments = [...shipments, ...chargeShipments]
-
-    for (const shipment of allShipments) {
-        try {
-          if (!shipment.statusHistory || shipment.statusHistory.length === 0) {
-            shipmentsWithout67.push({
-              trackingNumber: shipment.trackingNumber,
-              currentStatus: shipment.status,
-              statusHistoryCount: 0,
-              exceptionCodes: [],
-              firstStatusDate: null,
-              lastStatusDate: null,
-              comment: 'Sin historial de estados',
-            });
-            continue;
-          }
-
-          const sortedHistory = shipment.statusHistory.sort(
-            (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-          );
-
-          const hasExceptionCode67 = sortedHistory.some(status => 
-            status.exceptionCode === '67'
-          );
-
-          if (!hasExceptionCode67) {
-            const firstStatus = sortedHistory[0];
-            const lastStatus = sortedHistory[sortedHistory.length - 1];
-
-            const exceptionCodes = sortedHistory
-              .map(h => h.exceptionCode)
-              .filter(code => code !== null && code !== undefined);
-
-            shipmentsWithout67.push({
-              trackingNumber: shipment.trackingNumber,
-              recipientAddress: shipment.recipientAddress,
-              recipientName: shipment.recipientName,
-              recipientCity: shipment.recipientCity,
-              recipientZip: shipment.recipientZip,
-              commitDateTime: shipment.commitDateTime,
-              currentStatus: shipment.status,
-              statusHistoryCount: sortedHistory.length,
-              exceptionCodes: [...new Set(exceptionCodes)],
-              firstStatusDate: firstStatus?.timestamp,
-              lastStatusDate: lastStatus?.timestamp,
-              comment: 'No tiene exceptionCode 67',
-            });
-          }
-
-        } catch (error) {
-          shipmentsWithout67.push({
-            trackingNumber: shipment.trackingNumber,
-            currentStatus: shipment.status,
-            statusHistoryCount: 0,
-            exceptionCodes: [],
-            firstStatusDate: null,
-            lastStatusDate: null,
-            comment: `Error: ${error.message}`,
-          });
-        }
-      }
-
-    return { 
-      count: shipmentsWithout67.length,
-      shipments: shipmentsWithout67
-    };
-
+  async getShipmentsWithout67ByUnloading(id: string) {
+    const where: any = { unloading: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) };
+    const [shipments, chargeShipments] = await Promise.all([
+      this.shipmentRepository.find({ where }),
+      this.chargeShipmentRepository.find({ where }),
+    ]);
+    return buildMissingScanCodeReport(this.shipmentRepository, shipments, chargeShipments, '67');
   }
 
   async getShipmentsWithout44ByUnloading(id: string) {
-    const shipmentsWithout44 = [];
-
-    // 1. Buscar Shipments normales relacionados a la descarga
-    const shipments = await this.shipmentRepository.find({
-      where: { unloading: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: ['statusHistory'],
-    });
-
-    this.logger.debug("📦 Shipments encontrados:", shipments.length);
-
-    // 2. Buscar ChargeShipments relacionados a la descarga
-    const chargeShipments = await this.chargeShipmentRepository.find({
-      where: { unloading: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: ['statusHistory'],
-    });
-
-    this.logger.debug("⚡ ChargeShipments encontrados:", chargeShipments.length);
-
-    const allShipments = [...shipments, ...chargeShipments];
-
-    for (const shipment of allShipments) {
-      try {
-        // Validar si tiene historial
-        if (!shipment.statusHistory || shipment.statusHistory.length === 0) {
-          shipmentsWithout44.push({
-            trackingNumber: shipment.trackingNumber,
-            currentStatus: shipment.status,
-            statusHistoryCount: 0,
-            exceptionCodes: [],
-            firstStatusDate: null,
-            lastStatusDate: null,
-            comment: 'Sin historial de estados',
-          });
-          continue;
-        }
-
-        // Ordenar historial por fecha cronológica
-        const sortedHistory = shipment.statusHistory.sort(
-          (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-        );
-
-        // --- VALIDACIÓN DEL CÓDIGO 44 ---
-        const hasExceptionCode44 = sortedHistory.some(status => 
-          status.exceptionCode === '44'
-        );
-
-        if (!hasExceptionCode44) {
-          const firstStatus = sortedHistory[0];
-          const lastStatus = sortedHistory[sortedHistory.length - 1];
-
-          const exceptionCodes = sortedHistory
-            .map(h => h.exceptionCode)
-            .filter(code => code !== null && code !== undefined);
-
-          shipmentsWithout44.push({
-            trackingNumber: shipment.trackingNumber,
-            recipientAddress: shipment.recipientAddress,
-            recipientName: shipment.recipientName,
-            recipientCity: shipment.recipientCity,
-            recipientZip: shipment.recipientZip,
-            commitDateTime: shipment.commitDateTime,
-            currentStatus: shipment.status,
-            statusHistoryCount: sortedHistory.length,
-            exceptionCodes: [...new Set(exceptionCodes)],
-            firstStatusDate: firstStatus?.timestamp,
-            lastStatusDate: lastStatus?.timestamp,
-            comment: 'No tiene exceptionCode 44',
-          });
-        }
-
-      } catch (error) {
-        shipmentsWithout44.push({
-          trackingNumber: shipment.trackingNumber,
-          currentStatus: shipment.status,
-          statusHistoryCount: 0,
-          exceptionCodes: [],
-          firstStatusDate: null,
-          lastStatusDate: null,
-          comment: `Error: ${error.message}`,
-        });
-      }
-    }
-
-    return { 
-      count: shipmentsWithout44.length,
-      shipments: shipmentsWithout44
-    };
+    const where: any = { unloading: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) };
+    const [shipments, chargeShipments] = await Promise.all([
+      this.shipmentRepository.find({ where }),
+      this.chargeShipmentRepository.find({ where }),
+    ]);
+    return buildMissingScanCodeReport(this.shipmentRepository, shipments, chargeShipments, '44');
   }
 }

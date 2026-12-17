@@ -40,6 +40,8 @@ import {
   sortForDispatch,
   subsidiaryDispatchSortMode,
 } from './dispatch-sort.util';
+import { loadLatestDexCodes } from '../common/utils/latest-dex-codes.util';
+import { buildMissingScanCodeReport } from '../common/utils/missing-scan-code.util';
 
 /** Módulo con el que se etiquetan bitácora y adjuntos de correo de salidas a ruta. */
 const EMAIL_MODULE = 'package_dispatch';
@@ -474,13 +476,15 @@ export class PackageDispatchService {
       .leftJoinAndSelect('dispatch.vehicle', 'vehicle')
       .leftJoinAndSelect('dispatch.drivers', 'drivers')
       .leftJoinAndSelect('dispatch.routes', 'routes')
-      .leftJoinAndSelect('dispatch.shipments', 'shipments')
-      .leftJoinAndSelect('dispatch.chargeShipments', 'chargeShipments')
+      // Solo se necesitan los CONTEOS: se cuentan en la BD en vez de cargar
+      // todas las guías de 15 días en memoria.
+      .loadRelationCountAndMap('dispatch.normalCount', 'dispatch.shipments')
+      .loadRelationCountAndMap('dispatch.f2Count', 'dispatch.chargeShipments')
       .where('subsidiary.id = :subsidiaryId', { subsidiaryId })
       .andWhere('dispatch.createdAt >= :fiveDaysAgo', { fiveDaysAgo })
       .orderBy('dispatch.createdAt', 'DESC');
 
-    const dispatches = await qb.getMany();
+    const dispatches: any[] = await qb.getMany();
 
     // Transformamos los datos según lo que necesitas
     return dispatches.map((dispatch) => ({
@@ -490,6 +494,7 @@ export class PackageDispatchService {
       status: dispatch.status,
       vehicle: dispatch.vehicle
         ? {
+            code: dispatch.vehicle.code || null,
             name: dispatch.vehicle.name,
             plateNumber: dispatch.vehicle.plateNumber,
           }
@@ -502,8 +507,8 @@ export class PackageDispatchService {
         : null,
       driver: dispatch.drivers?.length ? dispatch.drivers[0].name : null, // 👈 primer conductor
       route: dispatch.routes?.length ? dispatch.routes[0].name : null, // 👈 primera ruta
-      normalPackages: dispatch.shipments?.length || 0, // 👈 Shipments
-      f2Packages: dispatch.chargeShipments?.length || 0, // 👈 ChargeShipments
+      normalPackages: dispatch.normalCount || 0, // 👈 Shipments
+      f2Packages: dispatch.f2Count || 0, // 👈 ChargeShipments
     }));
   }
 
@@ -701,190 +706,6 @@ export class PackageDispatchService {
     return { data, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)), facets };
   }
 
-  /** Para monitoreo */
-  async findShipmentsByDispatchIdResp1604(dispatchId: string) {
-    console.log(`\nBuscando envíos para dispatchId: ${dispatchId}`);
-
-    // === 1. BUSCAR SHIPMENTS ===
-    const shipments = await this.shipmentRepository.find({
-      where: { packageDispatch: { id: dispatchId }},
-      relations: [
-        'packageDispatch',
-        'packageDispatch.drivers',
-        'packageDispatch.vehicle',
-        'packageDispatch.subsidiary',
-        'unloading',
-        'unloading.subsidiary',
-        'payment',
-        'subsidiary'
-      ],
-      order: { commitDateTime: 'DESC' }
-    });
-
-    // === 2. BUSCAR CHARGE SHIPMENTS ===
-    const chargeShipments = await this.chargeShipmentRepository
-      .createQueryBuilder('chargeShipment')
-      .leftJoinAndSelect('chargeShipment.payment', 'payment')
-      .leftJoinAndSelect('chargeShipment.unloading', 'unloading')
-      .leftJoinAndSelect('chargeShipment.packageDispatch', 'packageDispatch')
-      .leftJoinAndSelect('packageDispatch.vehicle', 'vehicle')
-      .leftJoinAndSelect('packageDispatch.subsidiary', 'subsidiary')
-      .leftJoinAndSelect('packageDispatch.drivers', 'drivers')
-      .where('packageDispatch.id = :dispatchId', { dispatchId })
-      .getMany();
-
-    // === CONSOLIDADOS ===
-    const allConsolidatedIds = Array.from(
-      new Set([
-        ...shipments.map(s => s.consolidatedId).filter(Boolean),
-        ...chargeShipments.map(s => s.consolidatedId).filter(Boolean),
-      ])
-    );
-
-    const consolidatedMap = new Map<string, { consNumber: string; date: Date }>();
-    if (allConsolidatedIds.length > 0) {
-      const list = await this.consolidatedRepository.find({
-        where: { id: In(allConsolidatedIds) },
-        select: ['id', 'consNumber', 'createdAt'],
-      });
-      list.forEach(c =>
-        consolidatedMap.set(c.id, { consNumber: c.consNumber, date: c.createdAt })
-      );
-    }
-
-    // === UNIFICAR DISPATCH ===
-    const packageDispatch =
-      shipments[0]?.packageDispatch || chargeShipments[0]?.packageDispatch;
-
-    if (!packageDispatch) return [];
-
-    const driverName = packageDispatch.drivers?.[0]?.name ?? null;
-
-
-    // ================================
-    // FUNCIONES NUEVAS
-    // ================================
-
-    // 1. DaysInWarehouse (solo EN_RUTA)
-     const calcDaysInWarehouse = (createdAt: Date, status: string) => {
-      //if (status !== 'entre') return "N/A";
-      const today = new Date();
-      const created = new Date(createdAt);
-      const diff = Math.floor((today.getTime() - created.getTime()) / (1000 * 60 * 60 * 24));
-      return diff;
-    };
-
-    // ========= 🔥 Helper: obtener dexCode =========
-    const getDexCode = async (shipmentId: string, status: string) => {
-      const rejectedStatuses = [
-        'rechazado',
-        'no_entregado',
-        'direccion_incorrecta',
-        'cliente_no_encontrado',
-        'cambio_fecha_solicitado'
-      ];
-
-      if (!rejectedStatuses.includes(status)) {
-        return null;
-      }
-
-      const row = await this.shipmentStatusRepository
-        .createQueryBuilder('ss')
-        .select('ss.exceptionCode', 'exceptionCode')
-        .where('ss.shipmentId = :shipmentId', { shipmentId })
-        .orderBy('ss.createdAt', 'DESC')
-        .limit(1)
-        .getRawOne();
-
-      return row?.exceptionCode ?? null;
-    };
-
-    // ================================
-    // MAPEO
-    // ================================
-    const mapShipment = async (shipment: any, isCharge: boolean) => {
-
-      const consolidated = shipment.consolidatedId
-        ? consolidatedMap.get(shipment.consolidatedId) || null
-        : null;
-
-      const daysInWarehouse = calcDaysInWarehouse(
-        shipment.createdAt,
-        shipment.status
-      );
-
-      const dexCode = await getDexCode(shipment.id, shipment.status);
-
-      return {
-        shipmentData: {
-          id: shipment.id,
-          trackingNumber: shipment.trackingNumber, // guía / AWB (secundaria para DHL)
-          jd: shipment.dhlUniqueId ?? null, // JD (pieza DHL): identificador PRINCIPAL para DHL
-          shipmentStatus: shipment.status,
-
-          commitDateTime: shipment.commitDateTime,
-          ubication: 'EN RUTA',
-
-          unloading: shipment.unloading
-            ? {
-                trackingNumber: shipment.unloading.trackingNumber,
-                date: shipment.unloading.date,
-              }
-            : null,
-
-          consolidated,
-
-          destination: shipment.recipientCity || null,
-          createdDate: shipment.createdAt,
-
-          recipientName: shipment.recipientName,
-          recipientAddress: shipment.recipientAddress,
-          recipientPhone: shipment.recipientPhone,
-          recipientZip: shipment.recipientZip,
-
-          shipmentType: shipment.shipmentType,
-
-          // NUEVO:
-          daysInWareHouse: daysInWarehouse,
-          dexCode, // <<< NUEVO
-
-          payment: shipment.payment
-            ? { amount: +shipment.payment.amount, type: shipment.payment.type }
-            : null,
-
-          isCharge,
-        },
-
-        packageDispatch: {
-          id: packageDispatch.id,
-          trackingNumber: packageDispatch.trackingNumber,
-          createdAt: packageDispatch.createdAt,
-          status: packageDispatch.status,
-          driver: driverName,
-          vehicle: packageDispatch.vehicle
-            ? {
-                name: packageDispatch.vehicle.name || null,
-                plateNumber: packageDispatch.vehicle.plateNumber || null,
-              }
-            : null,
-          subsidiary: packageDispatch.subsidiary
-            ? {
-                id: packageDispatch.subsidiary.id,
-                name: packageDispatch.subsidiary.name,
-              }
-            : null,
-        },
-      };
-    };
-
-    const result = [
-      ...(await Promise.all(shipments.map(s => mapShipment(s, false)))),
-      ...(await Promise.all(chargeShipments.map(cs => mapShipment(cs, true)))),
-    ];
-
-    return result;
-  }
-
   async findShipmentsByDispatchId(dispatchId: string) {
     console.log(`\nBuscando envíos para dispatchId: ${dispatchId}`);
 
@@ -969,29 +790,9 @@ export class PackageDispatchService {
     };
 
     // ========= 🔥 Helper: obtener dexCode =========
-    const getDexCode = async (shipmentId: string, status: string) => {
-      const rejectedStatuses = [
-        'rechazado',
-        'no_entregado',
-        'direccion_incorrecta',
-        'cliente_no_encontrado',
-        'cambio_fecha_solicitado'
-      ];
-
-      if (!rejectedStatuses.includes(status)) {
-        return null;
-      }
-
-      const row = await this.shipmentStatusRepository
-        .createQueryBuilder('ss')
-        .select('ss.exceptionCode', 'exceptionCode')
-        .where('ss.shipmentId = :shipmentId', { shipmentId })
-        .orderBy('ss.createdAt', 'DESC')
-        .limit(1)
-        .getRawOne();
-
-      return row?.exceptionCode ?? null;
-    };
+    // Código DEX: una sola consulta para todas las guías (antes, una por guía).
+    const dexCodes = await loadLatestDexCodes(this.shipmentStatusRepository, shipments, chargeShipments);
+    const getDexCode = async (shipmentId: string, _status: string) => dexCodes.get(shipmentId) ?? null;
 
     // ================================
     // MAPEO
@@ -1056,6 +857,7 @@ export class PackageDispatchService {
           driver: driverName,
           vehicle: packageDispatch.vehicle
             ? {
+                code: packageDispatch.vehicle.code || null,
                 name: packageDispatch.vehicle.name || null,
                 plateNumber: packageDispatch.vehicle.plateNumber || null,
               }
@@ -1392,186 +1194,22 @@ export class PackageDispatchService {
     ];
   }
 
-  async getShipmentsWithout67ByPackageDispatch(id: string){
-    const shipmentsWithout67 = [];
-
-    const shipments = await this.shipmentRepository.find({
-      where: { packageDispatch: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: [
-        'statusHistory',
-
-      ],
-    });
-
-    console.log("📦 Shipments encontrados:", shipments.length);
-
-    const chargeShipments = await this.chargeShipmentRepository.find({
-      // Antes usaba `consolidatedId: id` (el id es del despacho) → nunca matcheaba.
-      where: { packageDispatch: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: [
-        'statusHistory',
-      ],
-    });
-
-    console.log("⚡ ChargeShipments encontrados:", chargeShipments.length);
-
-    const allShipments = [...shipments, ...chargeShipments]
-
-    for (const shipment of allShipments) {
-        try {
-          if (!shipment.statusHistory || shipment.statusHistory.length === 0) {
-            shipmentsWithout67.push({
-              trackingNumber: shipment.trackingNumber,
-              currentStatus: shipment.status,
-              statusHistoryCount: 0,
-              exceptionCodes: [],
-              firstStatusDate: null,
-              lastStatusDate: null,
-              comment: 'Sin historial de estados',
-            });
-            continue;
-          }
-
-          const sortedHistory = shipment.statusHistory.sort(
-            (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-          );
-
-          const hasExceptionCode67 = sortedHistory.some(status => 
-            status.exceptionCode === '67'
-          );
-
-          if (!hasExceptionCode67) {
-            const firstStatus = sortedHistory[0];
-            const lastStatus = sortedHistory[sortedHistory.length - 1];
-
-            const exceptionCodes = sortedHistory
-              .map(h => h.exceptionCode)
-              .filter(code => code !== null && code !== undefined);
-
-            shipmentsWithout67.push({
-              trackingNumber: shipment.trackingNumber,
-              recipientAddress: shipment.recipientAddress,
-              recipientName: shipment.recipientName,
-              recipientCity: shipment.recipientCity,
-              recipientZip: shipment.recipientZip,
-              currentStatus: shipment.status,
-              commitDateTime: shipment.commitDateTime,
-              statusHistoryCount: sortedHistory.length,
-              exceptionCodes: [...new Set(exceptionCodes)],
-              firstStatusDate: firstStatus?.timestamp,
-              lastStatusDate: lastStatus?.timestamp,
-              comment: 'No tiene exceptionCode 67',
-            });
-          }
-
-        } catch (error) {
-          shipmentsWithout67.push({
-            trackingNumber: shipment.trackingNumber,
-            currentStatus: shipment.status,
-            statusHistoryCount: 0,
-            exceptionCodes: [],
-            firstStatusDate: null,
-            lastStatusDate: null,
-            comment: `Error: ${error.message}`,
-          });
-        }
-      }
-
-    return { 
-      count: shipmentsWithout67.length,
-      shipments: shipmentsWithout67
-    };
-
+  async getShipmentsWithout67ByPackageDispatch(id: string) {
+    const where: any = { packageDispatch: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) };
+    const [shipments, chargeShipments] = await Promise.all([
+      this.shipmentRepository.find({ where }),
+      this.chargeShipmentRepository.find({ where }),
+    ]);
+    return buildMissingScanCodeReport(this.shipmentRepository, shipments, chargeShipments, '67');
   }
 
   async getShipmentsWithout44ByPackageDispatch(id: string) {
-    const shipmentsWithout44 = [];
-
-    // 1. Buscar Shipments normales relacionados al despacho
-    const shipments = await this.shipmentRepository.find({
-      where: { packageDispatch: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) },
-      relations: ['statusHistory'],
-    });
-
-    console.log("📦 Shipments encontrados en despacho:", shipments.length);
-
-    // 2. Buscar ChargeShipments relacionados al despacho
-    const chargeShipments = await this.chargeShipmentRepository.find({
-      where: { packageDispatch: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) }, // Corregido para usar la relación de despacho
-      relations: ['statusHistory'],
-    });
-
-    console.log("⚡ ChargeShipments encontrados en despacho:", chargeShipments.length);
-
-    const allShipments = [...shipments, ...chargeShipments];
-
-    for (const shipment of allShipments) {
-      try {
-        // Validar historial
-        if (!shipment.statusHistory || shipment.statusHistory.length === 0) {
-          shipmentsWithout44.push({
-            trackingNumber: shipment.trackingNumber,
-            currentStatus: shipment.status,
-            statusHistoryCount: 0,
-            exceptionCodes: [],
-            firstStatusDate: null,
-            lastStatusDate: null,
-            comment: 'Sin historial de estados',
-          });
-          continue;
-        }
-
-        // Ordenar historial
-        const sortedHistory = shipment.statusHistory.sort(
-          (a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime()
-        );
-
-        // --- VALIDACIÓN DEL CÓDIGO 44 (Salida a Ruta) ---
-        const hasExceptionCode44 = sortedHistory.some(status => 
-          status.exceptionCode === '44'
-        );
-
-        if (!hasExceptionCode44) {
-          const firstStatus = sortedHistory[0];
-          const lastStatus = sortedHistory[sortedHistory.length - 1];
-
-          const exceptionCodes = sortedHistory
-            .map(h => h.exceptionCode)
-            .filter(code => code !== null && code !== undefined);
-
-          shipmentsWithout44.push({
-            trackingNumber: shipment.trackingNumber,
-            recipientAddress: shipment.recipientAddress,
-            recipientName: shipment.recipientName,
-            recipientCity: shipment.recipientCity,
-            recipientZip: shipment.recipientZip,
-            currentStatus: shipment.status,
-            commitDateTime: shipment.commitDateTime,
-            statusHistoryCount: sortedHistory.length,
-            exceptionCodes: [...new Set(exceptionCodes)],
-            firstStatusDate: firstStatus?.timestamp,
-            lastStatusDate: lastStatus?.timestamp,
-            comment: 'No tiene exceptionCode 44',
-          });
-        }
-
-      } catch (error) {
-        shipmentsWithout44.push({
-          trackingNumber: shipment.trackingNumber,
-          currentStatus: shipment.status,
-          statusHistoryCount: 0,
-          exceptionCodes: [],
-          firstStatusDate: null,
-          lastStatusDate: null,
-          comment: `Error: ${error.message}`,
-        });
-      }
-    }
-
-    return { 
-      count: shipmentsWithout44.length,
-      shipments: shipmentsWithout44
-    };
+    const where: any = { packageDispatch: { id }, status: Not(In(TERMINAL_SHIPMENT_STATUSES)) };
+    const [shipments, chargeShipments] = await Promise.all([
+      this.shipmentRepository.find({ where }),
+      this.chargeShipmentRepository.find({ where }),
+    ]);
+    return buildMissingScanCodeReport(this.shipmentRepository, shipments, chargeShipments, '44');
   }
 
   async getShipmentsByPackageDispatchId(packageDispatchId: string) {
@@ -1855,27 +1493,14 @@ export class PackageDispatchService {
       );
     };
 
-    const getDexCode = async (shipmentId: string, status: string) => {
-      const rejectedStatuses = [
-        'rechazado',
-        'no_entregado',
-        'direccion_incorrecta',
-        'cliente_no_encontrado',
-        'cambio_fecha_solicitado'
-      ];
-
-      if (!rejectedStatuses.includes(status)) return null;
-
-      const row = await this.shipmentStatusRepository
-        .createQueryBuilder('ss')
-        .select('ss.exceptionCode', 'exceptionCode')
-        .where('ss.shipmentId = :shipmentId', { shipmentId })
-        .orderBy('ss.createdAt', 'DESC')
-        .limit(1)
-        .getRawOne();
-
-      return row?.exceptionCode ?? null;
-    };
+    // Código DEX: una sola consulta para todas las guías (antes, una por guía).
+    const allHistory = dispatches.flatMap((d: any) => d.history || []);
+    const dexCodes = await loadLatestDexCodes(
+      this.shipmentStatusRepository,
+      allHistory.map((h: any) => h.shipment).filter(Boolean),
+      allHistory.map((h: any) => h.chargeShipment).filter(Boolean),
+    );
+    const getDexCode = async (shipmentId: string, _status: string) => dexCodes.get(shipmentId) ?? null;
 
     // ========= 🔥 MAP =========
 
@@ -1965,6 +1590,7 @@ export class PackageDispatchService {
 
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }
@@ -2024,27 +1650,14 @@ export class PackageDispatchService {
       );
     };
 
-    const getDexCode = async (shipmentId: string, status: string) => {
-      const rejectedStatuses = [
-        'rechazado',
-        'no_entregado',
-        'direccion_incorrecta',
-        'cliente_no_encontrado',
-        'cambio_fecha_solicitado'
-      ];
-
-      if (!rejectedStatuses.includes(status)) return null;
-
-      const row = await this.shipmentStatusRepository
-        .createQueryBuilder('ss')
-        .select('ss.exceptionCode', 'exceptionCode')
-        .where('ss.shipmentId = :shipmentId', { shipmentId })
-        .orderBy('ss.createdAt', 'DESC')
-        .limit(1)
-        .getRawOne();
-
-      return row?.exceptionCode ?? null;
-    };
+    // Código DEX: una sola consulta para todas las guías (antes, una por guía).
+    const allHistory = dispatches.flatMap((d: any) => d.history || []);
+    const dexCodes = await loadLatestDexCodes(
+      this.shipmentStatusRepository,
+      allHistory.map((h: any) => h.shipment).filter(Boolean),
+      allHistory.map((h: any) => h.chargeShipment).filter(Boolean),
+    );
+    const getDexCode = async (shipmentId: string, _status: string) => dexCodes.get(shipmentId) ?? null;
 
     // ========= 🔥 MAP =========
 
@@ -2134,6 +1747,7 @@ export class PackageDispatchService {
 
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }

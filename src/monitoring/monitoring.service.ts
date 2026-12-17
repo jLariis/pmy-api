@@ -383,19 +383,43 @@ export class MonitoringService {
     return unloadings;
   }
 
+  /**
+   * Agrega `shipmentData.lastEventDate` (último estatus guardado de cada guía) a
+   * un listado de Monitoreo, con una consulta agrupada por tipo de guía.
+   * Antes el Excel del frontend lo obtenía consultando a FedEx guía por guía.
+   */
+  private async attachLastEventDates<T extends { shipmentData?: any }>(rows: T[]): Promise<T[]> {
+    if (!Array.isArray(rows) || !rows.length) return rows;
+    const normalIds = rows.filter((r) => r.shipmentData?.id && !r.shipmentData.isCharge).map((r) => r.shipmentData.id);
+    const chargeIds = rows.filter((r) => r.shipmentData?.id && r.shipmentData.isCharge).map((r) => r.shipmentData.id);
+    const last = new Map<string, Date>();
+    const load = async (ids: string[], col: 'shipmentId' | 'chargeShipmentId') => {
+      for (let i = 0; i < ids.length; i += 1000) {
+        const part = ids.slice(i, i + 1000);
+        const res: any[] = await this.dataSource.query(
+          `SELECT ${col} AS refId, MAX(timestamp) AS lastTs FROM shipment_status WHERE ${col} IN (${part.map(() => '?').join(',')}) GROUP BY ${col}`,
+          part,
+        );
+        for (const r of res) if (r.refId) last.set(String(r.refId), r.lastTs);
+      }
+    };
+    await Promise.all([normalIds.length ? load(normalIds, 'shipmentId') : null, chargeIds.length ? load(chargeIds, 'chargeShipmentId') : null]);
+    for (const r of rows) {
+      if (r.shipmentData?.id) r.shipmentData.lastEventDate = last.get(r.shipmentData.id) ?? null;
+    }
+    return rows;
+  }
+
   async getInfoFromPackageDispatch(packageDispatchId: string) {
-    const packageDispatch = await this.packageDispatchService.findShipmentsByDispatchId(packageDispatchId);
-    return packageDispatch;
+    return this.attachLastEventDates(await this.packageDispatchService.findShipmentsByDispatchId(packageDispatchId));
   }
 
   async getInfoFromConsolidated(consolidatedId: string) {
-    const packages = await this.consolidatedService.findShipmentsByConsolidatedId(consolidatedId);
-    return packages;
+    return this.attachLastEventDates(await this.consolidatedService.findShipmentsByConsolidatedId(consolidatedId));
   }
 
   async getInfoFromUnloading(unloadingId: string) {
-    const packages = await this.unloadingService.findShipmentsByUnloadingId(unloadingId);
-    return packages; 
+    return this.attachLastEventDates(await this.unloadingService.findShipmentsByUnloadingId(unloadingId));
   }
 
   async updateFedexFromConsolidated(consolidatedId: string) {
@@ -413,49 +437,43 @@ export class MonitoringService {
     return updatedPackages;
   }
 
-  async getShipmentsWithout67(consolidatedId: string, subdidiaryId: string){
-    const cfg = await this.getMonitorConfig(subdidiaryId);
-    if(cfg.check67){
-      const shipments = await this.consolidatedService.getShipmentsWithout67ByConsolidated(consolidatedId);
-      return shipments;
-    }
-
-    if(cfg.check44){
-      const shipments = await this.consolidatedService.getShipmentsWithout44ByConsolidated(consolidatedId);
-      return shipments;
-    }
-
-    return await this.consolidatedService.getShipmentsWithout67ByConsolidated(consolidatedId);    
+  /**
+   * Guías sin escaneo de salida (67, o 44 según la configuración de la sucursal).
+   * La respuesta incluye `code` para que el frontend no tenga que adivinarlo.
+   */
+  private async withoutScanCode(
+    subsidiaryId: string,
+    by67: () => Promise<{ count: number; shipments: any[] }>,
+    by44: () => Promise<{ count: number; shipments: any[] }>,
+  ) {
+    const cfg = await this.getMonitorConfig(subsidiaryId);
+    const code: '67' | '44' = !cfg.check67 && cfg.check44 ? '44' : '67';
+    const result = code === '44' ? await by44() : await by67();
+    return { ...result, code };
   }
 
-  async getShipmentsWithout67ByUnloading(unloadingId: string, subdidiaryId: string){
-    const cfg = await this.getMonitorConfig(subdidiaryId);
-    if(cfg.check67){
-      const shipments = await this.unloadingService.getShipmentsWithout67ByUnloading(unloadingId);
-      return shipments;
-    }
-
-    if(cfg.check44){
-      const shipments = await this.unloadingService.getShipmentsWithout44ByUnloading(unloadingId);
-      return shipments;
-    }
-    
-    return await this.unloadingService.getShipmentsWithout67ByUnloading(unloadingId);  
+  async getShipmentsWithout67(consolidatedId: string, subsidiaryId: string) {
+    return this.withoutScanCode(
+      subsidiaryId,
+      () => this.consolidatedService.getShipmentsWithout67ByConsolidated(consolidatedId),
+      () => this.consolidatedService.getShipmentsWithout44ByConsolidated(consolidatedId),
+    );
   }
 
-  async getShipmentsWithout67ByPackageDispatch(packageDispatchId: string, subdidiaryId: string){
-    const cfg = await this.getMonitorConfig(subdidiaryId);
-    if(cfg.check67){
-      const shipments = await this.packageDispatchService.getShipmentsWithout67ByPackageDispatch(packageDispatchId);
-      return shipments;
-    }
+  async getShipmentsWithout67ByUnloading(unloadingId: string, subsidiaryId: string) {
+    return this.withoutScanCode(
+      subsidiaryId,
+      () => this.unloadingService.getShipmentsWithout67ByUnloading(unloadingId),
+      () => this.unloadingService.getShipmentsWithout44ByUnloading(unloadingId),
+    );
+  }
 
-    if(cfg.check44){
-      const shipments = await this.packageDispatchService.getShipmentsWithout44ByPackageDispatch(packageDispatchId);
-      return shipments;
-    }
-
-    return await this.packageDispatchService.getShipmentsWithout67ByPackageDispatch(packageDispatchId);
+  async getShipmentsWithout67ByPackageDispatch(packageDispatchId: string, subsidiaryId: string) {
+    return this.withoutScanCode(
+      subsidiaryId,
+      () => this.packageDispatchService.getShipmentsWithout67ByPackageDispatch(packageDispatchId),
+      () => this.packageDispatchService.getShipmentsWithout44ByPackageDispatch(packageDispatchId),
+    );
   }
 
   async checkInventory67(subsidiaryId: string){
@@ -468,13 +486,15 @@ export class MonitoringService {
   }
 
   async findPakageDispatchByDriverAndDate(driverId: string, startDate: string, endDate: string, subsidiaryId: string) {
-    const packageDispatch = await this.packageDispatchService.findPakageDispatchByDriverAndDate(driverId, startDate, endDate, subsidiaryId);
-    return packageDispatch; 
+    return this.attachLastEventDates(
+      await this.packageDispatchService.findPakageDispatchByDriverAndDate(driverId, startDate, endDate, subsidiaryId),
+    );
   }
 
   async findPakageDispatchByDateRange(startDate: string, endDate: string, subsidiaryId: string) {
-    const packageDispatch = await this.packageDispatchService.findPakageDispatchByDateRange(startDate, endDate, subsidiaryId);
-    return packageDispatch; 
+    return this.attachLastEventDates(
+      await this.packageDispatchService.findPakageDispatchByDateRange(startDate, endDate, subsidiaryId),
+    );
   }
 
   async generateDriverReportExcel(startDate: string, endDate: string, subsidiaryId: string) {
