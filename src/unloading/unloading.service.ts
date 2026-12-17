@@ -790,6 +790,7 @@ export class UnloadingService {
         vehicle: {
           id: true,
           plateNumber: true,
+          code: true,
           name: true,
         },
         subsidiary: {
@@ -868,6 +869,7 @@ export class UnloadingService {
         'vehicle.id',
         'vehicle.plateNumber',
         'vehicle.name',
+        'vehicle.code',
         'subsidiary.id',
         'subsidiary.name',
       ])
@@ -1966,6 +1968,7 @@ export class UnloadingService {
               driver: driverName,
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }

@@ -494,6 +494,7 @@ export class PackageDispatchService {
       status: dispatch.status,
       vehicle: dispatch.vehicle
         ? {
+            code: dispatch.vehicle.code || null,
             name: dispatch.vehicle.name,
             plateNumber: dispatch.vehicle.plateNumber,
           }
@@ -856,6 +857,7 @@ export class PackageDispatchService {
           driver: driverName,
           vehicle: packageDispatch.vehicle
             ? {
+                code: packageDispatch.vehicle.code || null,
                 name: packageDispatch.vehicle.name || null,
                 plateNumber: packageDispatch.vehicle.plateNumber || null,
               }
@@ -1588,6 +1590,7 @@ export class PackageDispatchService {
 
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }
@@ -1744,6 +1747,7 @@ export class PackageDispatchService {
 
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }

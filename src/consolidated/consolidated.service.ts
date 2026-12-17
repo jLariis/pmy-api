@@ -923,6 +923,7 @@ export class ConsolidatedService {
               route,
               vehicle: dispatch.vehicle
                 ? {
+                    code: dispatch.vehicle.code || null,
                     name: dispatch.vehicle.name || null,
                     plateNumber: dispatch.vehicle.plateNumber || null,
                   }
