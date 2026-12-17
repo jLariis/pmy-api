@@ -3,8 +3,7 @@
  * sola consulta por lote. Sustituye al patrón N+1 (una consulta por guía) que
  * tenían los listados de Monitoreo (ruta, consolidado, desembarque, historial).
  *
- * Solo consulta las guías cuyo estatus es de rechazo (las demás devuelven null),
- * igual que el helper anterior. Las F2 (chargeShipment) se buscan por
+ * Solo consulta las guías cuyo estatus es DEX (las demás devuelven null). Las F2 (chargeShipment) se buscan por
  * chargeShipmentId (antes se buscaban por shipmentId y nunca encontraban nada).
  */
 export const DEX_STATUSES = [
@@ -13,6 +12,11 @@ export const DEX_STATUSES = [
   'direccion_incorrecta',
   'cliente_no_encontrado',
   'cambio_fecha_solicitado',
+  // Faltaban en la lista original (por eso DEX08 salía sin código):
+  'cliente_no_disponible', // DEX08
+  'restriccion_seguridad_ubicacion', // DEX05
+  'no_se_pudo_recolectar_el_cobro', // DEX93
+  'demora_en_entrega', // DEX84
 ];
 
 interface Queryable {
