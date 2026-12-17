@@ -22,6 +22,7 @@ import { resolveCode44ScanTime, localFacilityScanTimes, localScanCodeTimes } fro
 import { configuredScanCode, daysWithoutLocalScan, hermosilloCalendarDays, lastLocalScanOf, latestLocalScan, LocalScan, localScanCategory, localScanLabel, LOCAL_SCAN_CODES_SQL } from 'src/utils/local-scan-visibility.util';
 import { resolveDhlNativeStatus } from 'src/utils/dhl.utils';
 import { toHermosilloDateString } from 'src/common/utils';
+import { isRouteDayDex } from 'src/common/route-day-dex.util';
 import type { DhlNativeResult } from './dhl.service';
 import { addDays, differenceInCalendarDays, differenceInDays, endOfToday, format, isSameDay, parse, parseISO, startOfToday } from 'date-fns';
 import { ShipmentType } from 'src/common/enums/shipment-type.enum';
@@ -9095,6 +9096,10 @@ export class ShipmentsService {
                 // Excepción: Si FedEx dictamina que ya se entregó, eso sobreescribe cualquier cosa interna.
                 if (newestEventTime > lastOpTime || fedexProposedStatus === ShipmentStatusType.ENTREGADO) {
                     finalStatus = fedexProposedStatus;
+                } else if (isRouteDayDex({ lateCaptureBranch: allowPreReg, currentStatus: mainShipment.status, proposedStatus: fedexProposedStatus, eventTime: newestEventTime, routeDays: ourRouteDays })) {
+                    // DEX del día de la salida: el chofer ya intentó la entrega aunque la salida se
+                    // capturara después (Hermosillo captura la salida al terminar el día).
+                    finalStatus = fedexProposedStatus;
                 }
                 // Un 67/44 (hora adelantada de FedEx) nunca regresa a bodega un paquete en ruta.
                 finalStatus = keepRouteOverVendorScan(mainShipment.status, finalStatus, newestEvent?.exceptionCode);
@@ -9556,6 +9561,10 @@ export class ShipmentsService {
 
                 // Time Shield contra Estatus Internos
                 if (newestEventTime > lastOpTime || fedexProposedStatus === ShipmentStatusType.ENTREGADO) {
+                    finalStatus = fedexProposedStatus;
+                } else if (isRouteDayDex({ lateCaptureBranch: allowPreReg, currentStatus: mainCharge.status, proposedStatus: fedexProposedStatus, eventTime: newestEventTime, routeDays: ourRouteDays })) {
+                    // DEX del día de la salida: el chofer ya intentó la entrega aunque la salida se
+                    // capturara después (Hermosillo captura la salida al terminar el día).
                     finalStatus = fedexProposedStatus;
                 }
                 // Un 67/44 (hora adelantada de FedEx) nunca regresa a bodega un paquete en ruta.

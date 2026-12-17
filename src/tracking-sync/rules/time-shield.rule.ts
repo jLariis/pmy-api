@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { ShipmentStatusType } from 'src/common/enums/shipment-status-type.enum';
 import { toHermosilloDateString } from 'src/common/utils';
+import { isRouteDayDex } from 'src/common/route-day-dex.util';
 import { SyncContext, SyncRule } from '../tracking-sync.types';
 
 /**
@@ -13,6 +14,8 @@ import { SyncContext, SyncRule } from '../tracking-sync.types';
  *  - Bodega-FedEx (`allowSameDayPreRegistrationFedexEvents`): un evento FedEx del MISMO DÍA
  *    calendario (Hermosillo) gana aunque sea anterior al EN_RUTA, porque en esas sucursales la
  *    salida a ruta se captura TARDE (el reparto físico ya ocurrió). Ver spec §3.5 (arista B).
+ *  - DEX del día operativo de la salida (isRouteDayDex): la guía está en ruta y FedEx reporta
+ *    un DEX de ese mismo día aunque la salida se haya capturado después (Hermosillo).
  *
  * Corre después de delivery-header (95).
  */
@@ -32,6 +35,16 @@ export class TimeShieldRule implements SyncRule {
     const allowPreReg = !!(ctx.shipment.subsidiary as any)?.allowSameDayPreRegistrationFedexEvents;
     if (allowPreReg && newest && toHermosilloDateString(newest.occurredAt) === toHermosilloDateString(new Date())) {
       ctx.notes.push('Bodega-FedEx: evento del mismo día gana sobre EN_RUTA de captura tardía');
+      return;
+    }
+
+    // DEX del día de la salida (sucursales de captura tardía): el chofer ya intentó la entrega aunque la salida se capturara tarde.
+    if (newest && isRouteDayDex({
+      lateCaptureBranch: allowPreReg,
+      currentStatus: ctx.shipment.status, proposedStatus: ctx.proposedStatus,
+      eventTime: newest.occurredAt, routeDays: ctx.existing.ourRouteDays,
+    })) {
+      ctx.notes.push('DEX del día de la salida gana sobre EN_RUTA de captura tardía');
       return;
     }
 

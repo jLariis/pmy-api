@@ -70,4 +70,31 @@ describe('TimeShieldRule', () => {
     rule.apply(ctx);
     expect(ctx.proposedStatus).toBe(ShipmentStatusType.EN_RUTA); // Time Shield protege
   });
+
+  it('DEX del día de la salida gana aunque la salida se capture después (Hermosillo, ruta 954482998690)', () => {
+    const ctx = makeCtx({ current: ShipmentStatusType.EN_RUTA, proposed: ShipmentStatusType.CAMBIO_FECHA_SOLICITADO, subsidiary: { allowSameDayPreRegistrationFedexEvents: true } });
+    ctx.normalized.latest = { occurredAt: t('2026-12-16T00:42:00Z') } as any; // 15 dic 17:42 Hmo
+    ctx.existing.lastOpTime = t('2026-12-16T04:30:51Z').getTime(); // salida capturada 21:30 Hmo
+    ctx.existing.ourRouteDays = ['2026-12-15'];
+    rule.apply(ctx);
+    expect(ctx.proposedStatus).toBe(ShipmentStatusType.CAMBIO_FECHA_SOLICITADO);
+  });
+
+  it('sucursal normal: un DEX del día de la salida capturado después NO pisa EN_RUTA', () => {
+    const ctx = makeCtx({ current: ShipmentStatusType.EN_RUTA, proposed: ShipmentStatusType.RECHAZADO, subsidiary: { allowSameDayPreRegistrationFedexEvents: false } });
+    ctx.normalized.latest = { occurredAt: t('2026-12-16T00:42:00Z') } as any;
+    ctx.existing.lastOpTime = t('2026-12-16T04:30:51Z').getTime();
+    ctx.existing.ourRouteDays = ['2026-12-15'];
+    rule.apply(ctx);
+    expect(ctx.proposedStatus).toBe(ShipmentStatusType.EN_RUTA);
+  });
+
+  it('un escaneo de bodega del día de la salida NO regresa a bodega una guía en ruta', () => {
+    const ctx = makeCtx({ current: ShipmentStatusType.EN_RUTA, proposed: ShipmentStatusType.EN_BODEGA, subsidiary: { allowSameDayPreRegistrationFedexEvents: true } });
+    ctx.normalized.latest = { occurredAt: t('2026-12-15T16:00:00Z') } as any;
+    ctx.existing.lastOpTime = t('2026-12-16T04:30:51Z').getTime();
+    ctx.existing.ourRouteDays = ['2026-12-15'];
+    rule.apply(ctx);
+    expect(ctx.proposedStatus).toBe(ShipmentStatusType.EN_RUTA);
+  });
 });

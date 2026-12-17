@@ -34,6 +34,7 @@ type Scenario = {
   lsdHeader?: any;
   existing08Count?: number;
   incomeExists?: boolean;
+  dispatches?: { routeDate: string; createdAt: Date }[]; // salidas a ruta de la guía
 };
 
 function buildHarness(s: Scenario, kind: 'master' | 'charge' = 'master') {
@@ -75,7 +76,7 @@ function buildHarness(s: Scenario, kind: 'master' | 'charge' = 'master') {
   const createdHistory: any[] = [];
   const manager = {
     find: jest.fn().mockResolvedValue([record]),
-    query: jest.fn().mockResolvedValue(s.existingHistory),
+    query: jest.fn(async (sql: string) => (String(sql).includes('package_dispatch') ? s.dispatches ?? [] : s.existingHistory)),
     count: jest.fn().mockResolvedValue(s.existing08Count ?? 0),
     findOne: jest.fn().mockResolvedValue(s.incomeExists ? { id: 'inc' } : null),
     create: jest.fn((_entity: any, data: any) => { createdHistory.push(data); return data; }),
@@ -352,4 +353,52 @@ describe('estatus finales (entregado / devuelto a FedEx) ya no se actualizan', (
     expect(where.status._type).toBe('not');
     expect(where.status._value._value).toEqual([ShipmentStatusType.ENTREGADO, ShipmentStatusType.DEVUELTO_A_FEDEX, ShipmentStatusType.RETORNO_ABANDONO_FEDEX]);
   });
+});
+
+/**
+ * DEX del día de la salida con captura tardía (Hermosillo, ruta 954482998690 del 15 dic):
+ * el chofer recibió un DEX 17 a las 17:42; la F2 se cargó a las 21:29 (importando el historial
+ * de FedEx, DEX incluido) y la salida se capturó a las 21:30. Como el DEX ya estaba en historial
+ * no es nuevo y el Time Shield lo descartaba: la guía se quedaba EN_RUTA y Monitoreo no lo veía.
+ */
+describe('Time Shield — DEX del día de la salida capturada tarde', () => {
+  const dex = her('2026-12-15T17:42:00');
+  const scenario = (allowPreReg: boolean): Scenario => ({
+    allowPreReg,
+    createdAt: her('2026-12-15T21:29:32'),
+    existingHistory: [
+      { status: ShipmentStatusType.CAMBIO_FECHA_SOLICITADO, timestamp: dex, exceptionCode: '17' },
+      { status: ShipmentStatusType.PENDIENTE, timestamp: her('2026-12-15T21:29:34'), exceptionCode: '' },
+      { status: ShipmentStatusType.EN_RUTA, timestamp: her('2026-12-15T21:30:51'), exceptionCode: '' },
+    ],
+    scanEvents: [{ date: dex, exceptionCode: '17', derivedStatusCode: 'DE' }],
+    lsdHeader: { code: 'DE', derivedCode: 'DE', ancillaryDetails: [{ reason: '17' }] }, // como lo manda FedEx
+    dispatches: [{ routeDate: '2026-12-15', createdAt: her('2026-12-15T21:30:48') }],
+  });
+
+  for (const kind of ['master', 'charge'] as const) {
+    const run = async (sc: Scenario) => {
+      const h = buildHarness(sc, kind);
+      if (kind === 'master') await h.svc.processMasterFedexUpdate([{ id: 'ship-1', trackingNumber: 'TRK1' }]);
+      else await h.svc.processChargeFedexUpdate([{ id: 'ship-1', trackingNumber: 'TRK1' }]);
+      return h;
+    };
+
+    it(`${kind}: Hermosillo → el estatus pasa al DEX aunque la salida se capturó después`, async () => {
+      const { record } = await run(scenario(true));
+      expect(record.status).toBe(ShipmentStatusType.CAMBIO_FECHA_SOLICITADO);
+    });
+
+    it(`${kind}: sucursal normal → conserva EN_RUTA`, async () => {
+      const { record } = await run(scenario(false));
+      expect(record.status).toBe(ShipmentStatusType.EN_RUTA);
+    });
+
+    it(`${kind}: Hermosillo con DEX de OTRO día que la salida → conserva EN_RUTA`, async () => {
+      const sc = scenario(true);
+      sc.dispatches = [{ routeDate: '2026-12-16', createdAt: her('2026-12-16T21:30:48') }];
+      const { record } = await run(sc);
+      expect(record.status).toBe(ShipmentStatusType.EN_RUTA);
+    });
+  }
 });
