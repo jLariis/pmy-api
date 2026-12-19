@@ -17,7 +17,8 @@
 #   setup-leo-piloto.sh <apk>      instala todo y arranca la instancia
 #   setup-leo-piloto.sh status     estado actual (contenedor, LEO, memoria)
 #   setup-leo-piloto.sh diag       relanza LEO y junta los errores en /tmp/leo-diag.txt
-#   setup-leo-piloto.sh monitor   registra el estado cada 5 min en /var/log/leo-piloto.log
+#   setup-leo-piloto.sh recrear    recrea el contenedor con la config actual (conserva datos y sesión)
+#   setup-leo-piloto.sh monitor  registra el estado cada 5 min en /var/log/leo-piloto.log
 #   setup-leo-piloto.sh ubicacion  vuelve a fijar la ubicación de la bodega
 #   setup-leo-piloto.sh reiniciar  reinicia solo LEO
 #   setup-leo-piloto.sh borrar     elimina el contenedor (CONSERVA los datos en /srv/leo)
@@ -39,6 +40,7 @@ IMAGE="redroid/redroid:${ANDROID}_gapps_ndk"
 SCRIPT_DIR="/opt/redroid-script"
 LOG="/var/log/leo-piloto.log"
 STATE_FILE="/srv/leo/${SLUG}/leo-package"
+XBIN_DIR="/srv/leo/_shared/xbin-sin-su"
 
 c_ok()   { printf '\e[32m✔ %s\e[0m\n' "$*"; }
 c_info() { printf '\e[36m→ %s\e[0m\n' "$*"; }
@@ -117,12 +119,21 @@ run_container() {
     docker start "$NAME" >/dev/null
     return
   fi
+  prepare_clean_xbin
   c_info "Creando contenedor $NAME (adb solo en 127.0.0.1:${ADB_PORT}, ${MEM} RAM, ${CPUS} CPU)…"
+  # LEO revisa que el equipo sea de fábrica (RootBeer) y se cierra si ve el binario `su`
+  # o props de depuración. Montamos /system/xbin sin `su` y presentamos el build como
+  # release para que LEO (que la sucursal ya usa con licencia) arranque igual que en BlueStacks.
   docker run -d --name "$NAME" --restart unless-stopped --privileged \
     --memory "$MEM" --cpus "$CPUS" \
     -v "$DATA_DIR:/data" \
+    -v "$XBIN_DIR:/system/xbin:ro" \
     -p "127.0.0.1:${ADB_PORT}:5555" \
     "$IMAGE" \
+    ro.build.tags=release-keys \
+    ro.build.type=user \
+    ro.debuggable=0 \
+    ro.secure=1 \
     androidboot.use_memfd=1 \
     androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 \
     ro.product.cpu.abilist=x86_64,arm64-v8a,x86,armeabi-v7a,armeabi \
@@ -136,6 +147,31 @@ run_container() {
     ro.dalvik.vm.native.bridge=libndk_translation.so \
     ro.ndk_translation.version=0.2.3 >/dev/null
   c_ok "Contenedor creado."
+}
+
+prepare_clean_xbin() {
+  [[ -d "$XBIN_DIR" ]] && return
+  c_info "Preparando /system/xbin sin 'su' (para que LEO no lo tome como equipo manipulado)…"
+  local tmpc; tmpc=$(docker create "$IMAGE")
+  mkdir -p "$(dirname "$XBIN_DIR")"
+  docker cp "$tmpc:/system/xbin" "$XBIN_DIR"
+  docker rm "$tmpc" >/dev/null
+  rm -f "$XBIN_DIR/su"
+  c_ok "xbin preparado en $XBIN_DIR ($(ls "$XBIN_DIR" | wc -l) archivos, sin su)."
+}
+
+recreate() {
+  need_root
+  c_info "Recreando $NAME (los datos y la sesión de LEO se conservan en $DATA_DIR)…"
+  docker rm -f "$NAME" >/dev/null 2>&1 || true
+  run_container
+  wait_boot
+  echo "   su visible?  $(adbc shell 'ls /system/xbin/su 2>/dev/null || echo NO' | tr -d '\r')"
+  echo "   build tags:  $(adbc shell getprop ro.build.tags | tr -d '\r')"
+  set_location || c_warn "No se pudo fijar la ubicación (reintenta con: sudo bash $0 ubicacion)."
+  launch_leo
+  sleep 15
+  status
 }
 
 wait_boot() {
@@ -280,6 +316,7 @@ EOF
 case "${1:-}" in
   status)    status ;;
   diag)      diag ;;
+  recrear)   recreate ;;
   monitor)   monitor ;;
   ubicacion) need_root; adb connect "$SERIAL" >/dev/null; set_location ;;
   reiniciar) adb connect "$SERIAL" >/dev/null; adbc shell am force-stop "$(leo_pkg)"; launch_leo ;;
