@@ -1,0 +1,345 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Dispositivos LEO — PMY App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+        colors: {
+          border: "hsl(0 0% 89.8%)", background: "hsl(0 0% 100%)", foreground: "hsl(20 14.3% 4.1%)",
+          primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+          muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+          card: { DEFAULT: "hsl(0 0% 100%)" },
+          sidebar: { DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)", primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)" },
+        },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  [data-view]:not(.on) { display: none !important; }
+  i[data-lucide] { display: inline-flex; }
+  .phone { aspect-ratio: 9 / 19; }
+  @keyframes pulse-dot { 0%,100% { opacity: 1 } 50% { opacity: .35 } }
+  .live { animation: pulse-dot 1.6s ease-in-out infinite; }
+  @keyframes scanline { from { transform: translateY(-100%) } to { transform: translateY(100%) } }
+  .typing::after { content: "▍"; animation: pulse-dot 1s infinite; }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<div class="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="wall">1 · Pared de pantallas</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="device">2 · Usar LEO de una sucursal</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="paste">3 · Pegar guías</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="config">4 · Configurar instancia</button>
+</div>
+
+<div class="flex min-h-screen">
+  <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="grid size-11 place-items-center rounded-lg bg-sidebar-primary text-white"><i data-lucide="package" class="h-6 w-6"></i></div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.10.0</span></div>
+    </div>
+    <nav class="mt-3 flex-1 space-y-1 px-2 text-sm">
+      <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Bodega</p>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="log-in" class="h-4 w-4"></i>Entrada</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="warehouse" class="h-4 w-4"></i>Inventarios</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="truck" class="h-4 w-4"></i>Salida</a>
+      <a class="flex items-center gap-2 rounded-md bg-sidebar-accent/50 px-2 py-1.5 font-medium"><i data-lucide="smartphone" class="h-4 w-4"></i>LEO <span class="ml-auto rounded bg-sidebar-primary px-1.5 text-[10px] font-semibold text-white">NUEVO</span></a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="radar" class="h-4 w-4"></i>Monitoreo</a>
+      <p class="px-2 pb-1 pt-4 text-xs font-medium text-sidebar-foreground/70">Configuración</p>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="server" class="h-4 w-4"></i>Servidor</a>
+    </nav>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+
+    <!-- ===================== 1 · PARED ===================== -->
+    <section data-view="wall" class="on">
+      <header class="sticky top-0 z-30 border-b bg-background/80 shadow-sm backdrop-blur-md">
+        <div class="flex flex-wrap items-center gap-3 px-6 py-3">
+          <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-white"><i data-lucide="smartphone" class="h-5 w-5"></i></span>
+          <div class="min-w-0 flex-1">
+            <h1 class="text-lg font-semibold">Dispositivos LEO</h1>
+            <p class="text-sm text-muted-foreground">Pantalla en vivo de cada sucursal · se actualiza sola</p>
+          </div>
+          <div class="flex items-center gap-1.5 text-xs">
+            <span class="inline-flex items-center gap-1 rounded-md bg-emerald-50 px-2 py-1 font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20"><span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>En línea 3</span>
+            <span class="inline-flex items-center gap-1 rounded-md bg-sky-50 px-2 py-1 font-medium text-sky-700 ring-1 ring-inset ring-sky-600/20"><i data-lucide="hand" class="h-3 w-3"></i>En uso 1</span>
+            <span class="inline-flex items-center gap-1 rounded-md bg-gray-50 px-2 py-1 font-medium text-gray-600 ring-1 ring-inset ring-gray-500/20"><span class="h-1.5 w-1.5 rounded-full bg-gray-400"></span>Apagado 1</span>
+          </div>
+          <button class="inline-flex h-9 w-44 items-center justify-between rounded-md border px-3 text-sm">Todas las sucursales<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button>
+          <button class="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm"><i data-lucide="layout-grid" class="h-4 w-4"></i>4 por fila</button>
+          <button data-go="config" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-white"><i data-lucide="plus" class="h-4 w-4"></i>Nueva instancia</button>
+        </div>
+      </header>
+
+      <div class="px-6 pb-28 pt-4">
+        <div class="mb-3 flex items-start gap-2 rounded-lg border border-sky-200 bg-sky-50/60 px-4 py-2.5 text-sm text-sky-900">
+          <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0"></i>
+          <span>Piloto activo en <b>Hermosillo</b>. Lo que ves es la pantalla real de cada LEO; nadie lo mueve desde aquí hasta que presiona <b>Usar</b>.</span>
+        </div>
+        <div id="wallGrid" class="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"></div>
+      </div>
+    </section>
+
+    <!-- ===================== 2 · DISPOSITIVO ===================== -->
+    <section data-view="device">
+      <header class="sticky top-0 z-30 border-b bg-background/80 shadow-sm backdrop-blur-md">
+        <div class="flex flex-wrap items-center gap-3 px-6 py-3">
+          <button data-go="wall" class="grid h-9 w-9 place-items-center rounded-md border"><i data-lucide="arrow-left" class="h-4 w-4"></i></button>
+          <div class="min-w-0 flex-1">
+            <h1 class="flex items-center gap-2 text-lg font-semibold">LEO · Hermosillo
+              <span class="inline-flex items-center gap-1 rounded-md bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-600/20"><i data-lucide="hand" class="h-3 w-3"></i>Lo estás usando tú</span>
+            </h1>
+            <p class="text-sm text-muted-foreground">Haz clic y escribe en la pantalla como en un teléfono · <kbd class="rounded border bg-muted px-1 text-[11px]">Ctrl</kbd>+<kbd class="rounded border bg-muted px-1 text-[11px]">V</kbd> pega dentro de LEO</p>
+          </div>
+          <button data-go="paste" class="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm"><i data-lucide="clipboard-paste" class="h-4 w-4"></i>Pegar guías</button>
+          <button class="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm"><i data-lucide="more-horizontal" class="h-4 w-4"></i>Más acciones</button>
+          <button data-go="wall" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-white"><i data-lucide="hand" class="h-4 w-4"></i>Soltar control</button>
+        </div>
+      </header>
+
+      <div class="grid gap-6 px-6 pb-28 pt-6 lg:grid-cols-[1fr_340px]">
+        <!-- pantalla grande -->
+        <div class="flex justify-center">
+          <div class="relative w-[380px]">
+            <div class="phone overflow-hidden rounded-[2.2rem] border-[10px] border-neutral-900 bg-neutral-900 shadow-2xl ring-4 ring-sky-400/60">
+              <div id="bigScreen" class="h-full w-full"></div>
+            </div>
+            <div class="mt-3 flex items-center justify-center gap-2">
+              <button class="grid h-9 w-9 place-items-center rounded-full border" title="Atrás"><i data-lucide="undo-2" class="h-4 w-4"></i></button>
+              <button class="grid h-9 w-9 place-items-center rounded-full border" title="Inicio"><i data-lucide="circle" class="h-4 w-4"></i></button>
+              <button class="grid h-9 w-9 place-items-center rounded-full border" title="Apps recientes"><i data-lucide="square" class="h-4 w-4"></i></button>
+              <span class="mx-2 h-5 w-px bg-border"></span>
+              <button class="grid h-9 w-9 place-items-center rounded-full border" title="Pantalla completa"><i data-lucide="maximize-2" class="h-4 w-4"></i></button>
+              <button class="grid h-9 w-9 place-items-center rounded-full border" title="Captura"><i data-lucide="camera" class="h-4 w-4"></i></button>
+            </div>
+          </div>
+        </div>
+
+        <!-- panel lateral -->
+        <div class="space-y-4">
+          <div class="rounded-lg border p-4">
+            <p class="mb-3 text-sm font-semibold">Estado</p>
+            <dl class="space-y-2 text-sm">
+              <div class="flex justify-between"><dt class="text-muted-foreground">Dispositivo</dt><dd class="flex items-center gap-1.5 font-medium"><span class="h-2 w-2 rounded-full bg-emerald-500"></span>En línea · 6 h 12 min</dd></div>
+              <div class="flex justify-between"><dt class="text-muted-foreground">LEO</dt><dd class="font-medium">6.600.7.85 · sesión iniciada</dd></div>
+              <div class="flex justify-between"><dt class="text-muted-foreground">Ubicación</dt><dd class="text-right font-medium">Bodega Hermosillo<br><span class="font-mono text-xs text-muted-foreground">29.0729673, -110.9559192</span></dd></div>
+              <div class="flex justify-between"><dt class="text-muted-foreground">Respuesta</dt><dd class="font-medium text-emerald-700">48 ms</dd></div>
+              <div class="flex justify-between"><dt class="text-muted-foreground">Memoria</dt><dd class="font-medium">2.1 / 3 GB</dd></div>
+            </dl>
+          </div>
+
+          <div class="rounded-lg border p-4">
+            <p class="mb-3 text-sm font-semibold">Quién lo está viendo</p>
+            <ul class="space-y-2 text-sm">
+              <li class="flex items-center gap-2"><span class="grid h-7 w-7 place-items-center rounded-full bg-sky-100 text-xs font-semibold text-sky-700">JL</span><span class="flex-1">Tú</span><span class="rounded bg-sky-50 px-1.5 text-[11px] font-medium text-sky-700">usando</span></li>
+              <li class="flex items-center gap-2"><span class="grid h-7 w-7 place-items-center rounded-full bg-muted text-xs font-semibold">MR</span><span class="flex-1">Martha Ríos · Hermosillo</span><span class="rounded bg-muted px-1.5 text-[11px] text-muted-foreground">mirando</span></li>
+            </ul>
+            <p class="mt-3 text-xs text-muted-foreground">Solo una persona usa el LEO a la vez; los demás lo ven en vivo.</p>
+          </div>
+
+          <div class="rounded-lg border p-4">
+            <p class="mb-3 text-sm font-semibold">Si algo falla</p>
+            <div class="grid gap-2">
+              <button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"><i data-lucide="rotate-ccw" class="h-4 w-4"></i>Reiniciar LEO <span class="ml-auto text-xs text-muted-foreground">~10 s</span></button>
+              <button class="inline-flex h-9 items-center gap-2 rounded-md border px-3 text-sm"><i data-lucide="power" class="h-4 w-4"></i>Reiniciar dispositivo <span class="ml-auto text-xs text-muted-foreground">~40 s</span></button>
+            </div>
+            <p class="mt-2 text-xs text-muted-foreground">La sesión de LEO y sus datos se conservan al reiniciar.</p>
+          </div>
+
+          <div class="rounded-lg border p-4">
+            <p class="mb-2 text-sm font-semibold">Actividad de hoy</p>
+            <ol class="space-y-1.5 text-xs text-muted-foreground">
+              <li><b class="text-foreground">07:58</b> Martha Ríos usó LEO 22 min</li>
+              <li><b class="text-foreground">08:31</b> Se pegaron 145 guías</li>
+              <li><b class="text-foreground">09:02</b> LEO se cerró solo → reinicio automático</li>
+              <li><b class="text-foreground">11:40</b> Javier Laris tomó el control</li>
+            </ol>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 3 · PEGAR GUÍAS ===================== -->
+    <section data-view="paste" class="relative">
+      <div class="pointer-events-none opacity-40" id="pasteBackdrop"></div>
+      <div class="fixed inset-0 z-40 bg-black/50"></div>
+      <div class="fixed left-1/2 top-1/2 z-50 w-[560px] -translate-x-1/2 -translate-y-1/2 rounded-lg border bg-background p-6 shadow-xl">
+        <div class="mb-4 flex items-start justify-between">
+          <div>
+            <h3 class="flex items-center gap-2 text-lg font-semibold"><i data-lucide="clipboard-paste" class="h-5 w-5"></i>Pegar guías en LEO · Hermosillo</h3>
+            <p class="text-sm text-muted-foreground">Pega o trae las guías y se copian al portapapeles del LEO. Luego en LEO mantén presionado el campo → Pegar.</p>
+          </div>
+          <button data-go="device" class="text-muted-foreground"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <div class="mb-3 inline-flex rounded-md border p-0.5 text-sm">
+          <button class="rounded px-3 py-1 bg-foreground text-white">Pegar a mano</button>
+          <button class="rounded px-3 py-1">Traer de un desembarque</button>
+          <button class="rounded px-3 py-1">Traer de un inventario</button>
+        </div>
+        <textarea class="h-40 w-full rounded-md border p-3 font-mono text-sm">390421779479
+390421779480
+870341003377
+870341002291
+870341117730</textarea>
+        <div class="mt-2 flex items-center gap-3 text-xs text-muted-foreground">
+          <span class="inline-flex items-center gap-1 text-emerald-700"><i data-lucide="check" class="h-3.5 w-3.5"></i>5 guías válidas</span>
+          <span>Separador:</span>
+          <button class="rounded border px-1.5 py-0.5 bg-muted font-medium text-foreground">Una por línea</button>
+          <button class="rounded border px-1.5 py-0.5">Coma</button>
+        </div>
+        <div class="mt-5 flex justify-end gap-2">
+          <button data-go="device" class="h-9 rounded-md border px-4 text-sm">Cancelar</button>
+          <button data-go="device" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-white"><i data-lucide="send" class="h-4 w-4"></i>Copiar al LEO (5)</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== 4 · CONFIGURAR ===================== -->
+    <section data-view="config" class="relative">
+      <div class="fixed inset-0 z-40 bg-black/50"></div>
+      <div class="fixed left-1/2 top-1/2 z-50 max-h-[90vh] w-[620px] -translate-x-1/2 -translate-y-1/2 overflow-auto rounded-lg border bg-background p-6 shadow-xl">
+        <div class="mb-4 flex items-start justify-between">
+          <div>
+            <h3 class="flex items-center gap-2 text-lg font-semibold"><i data-lucide="settings-2" class="h-5 w-5"></i>Instancia LEO · Hermosillo</h3>
+            <p class="text-sm text-muted-foreground">Solo superadmin. Cada sucursal tiene una sola instancia.</p>
+          </div>
+          <button data-go="wall" class="text-muted-foreground"><i data-lucide="x" class="h-4 w-4"></i></button>
+        </div>
+        <div class="grid gap-4 text-sm">
+          <label class="grid gap-1.5"><span class="font-medium">Sucursal</span>
+            <button class="inline-flex h-9 items-center justify-between rounded-md border px-3">Hermosillo<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button></label>
+
+          <div class="rounded-lg border p-4">
+            <div class="mb-2 flex items-center justify-between">
+              <span class="font-medium">Ubicación de la bodega (lo que LEO reporta)</span>
+              <button class="text-xs font-medium text-primary underline">Usar la de la sucursal</button>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <input class="h-9 rounded-md border px-3 font-mono" value="29.0729673" />
+              <input class="h-9 rounded-md border px-3 font-mono" value="-110.9559192" />
+            </div>
+            <div class="mt-3 grid h-32 place-items-center rounded-md border bg-[linear-gradient(135deg,#eef2f5_25%,#e5eaee_25%,#e5eaee_50%,#eef2f5_50%,#eef2f5_75%,#e5eaee_75%)] bg-[length:24px_24px] text-muted-foreground">
+              <span class="flex items-center gap-1 rounded-full bg-white px-3 py-1 text-xs font-medium text-foreground shadow"><i data-lucide="map-pin" class="h-4 w-4 text-primary"></i>Bodega Hermosillo</span>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-3">
+            <label class="grid gap-1.5"><span class="font-medium">Memoria</span>
+              <button class="inline-flex h-9 items-center justify-between rounded-md border px-3">3 GB<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button></label>
+            <label class="grid gap-1.5"><span class="font-medium">Procesadores</span>
+              <button class="inline-flex h-9 items-center justify-between rounded-md border px-3">2<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button></label>
+            <label class="grid gap-1.5"><span class="font-medium">Versión LEO</span>
+              <button class="inline-flex h-9 items-center justify-between rounded-md border px-3">6.600.7.85<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button></label>
+          </div>
+
+          <div class="rounded-lg border p-4">
+            <p class="mb-2 font-medium">Horario encendido</p>
+            <div class="flex items-center gap-2">
+              <input class="h-9 w-24 rounded-md border px-3" value="06:00" /><span class="text-muted-foreground">a</span><input class="h-9 w-24 rounded-md border px-3" value="20:00" />
+              <span class="text-xs text-muted-foreground">Fuera de horario se apaga para liberar memoria del servidor.</span>
+            </div>
+            <label class="mt-3 flex items-center gap-2"><input type="checkbox" checked class="h-4 w-4 accent-red-600" />Si LEO se cierra solo, reabrirlo automáticamente</label>
+          </div>
+
+          <div class="flex items-center justify-between rounded-lg border border-dashed p-3 text-xs text-muted-foreground">
+            <span class="flex items-center gap-2"><i data-lucide="upload" class="h-4 w-4"></i>Subir nueva versión del APK de LEO</span>
+            <button class="rounded-md border px-2 py-1 text-foreground">Elegir archivo…</button>
+          </div>
+        </div>
+        <div class="mt-5 flex justify-between gap-2">
+          <button class="inline-flex h-9 items-center gap-1.5 rounded-md border border-red-200 px-3 text-sm text-red-700"><i data-lucide="trash-2" class="h-4 w-4"></i>Eliminar instancia</button>
+          <div class="flex gap-2">
+            <button data-go="wall" class="h-9 rounded-md border px-4 text-sm">Cancelar</button>
+            <button data-go="wall" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-4 text-sm font-medium text-white"><i data-lucide="save" class="h-4 w-4"></i>Guardar y aplicar</button>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+// Pantalla simulada de LEO (genérica, sin logos)
+function leoScreen(state, big) {
+  const t = big ? "text-sm" : "text-[9px]";
+  const pad = big ? "px-4 py-3" : "px-2 py-1.5";
+  if (state === "off") return `<div class="grid h-full place-items-center bg-neutral-900 text-neutral-500"><div class="text-center ${t}"><i data-lucide="power" class="mx-auto ${big ? "h-8 w-8" : "h-5 w-5"}"></i><p class="mt-1">Apagado</p></div></div>`;
+  if (state === "boot") return `<div class="grid h-full place-items-center bg-[#2a0d52] text-white/80"><div class="text-center ${t}"><div class="mx-auto ${big ? "h-8 w-8" : "h-5 w-5"} animate-spin rounded-full border-2 border-white/30 border-t-white"></div><p class="mt-2">Iniciando LEO…</p></div></div>`;
+  const rows = ["390421779479", "390421779480", "870341003377", "870341002291", "870341117730", "870341004410"]
+    .slice(0, big ? 6 : 4)
+    .map((g, i) => `<div class="flex items-center justify-between border-b border-neutral-200 ${pad}"><span class="font-mono">${g}</span><span class="${i < 3 ? "text-emerald-600" : "text-neutral-400"}">${i < 3 ? "✔" : "…"}</span></div>`).join("");
+  return `<div class="flex h-full flex-col bg-white ${t}">
+    <div class="flex items-center justify-between bg-[#4d148c] ${pad} text-white"><span class="font-bold tracking-wide">LEO</span><span class="opacity-80">${state === "idle" ? "Menú" : "Recepción"}</span></div>
+    ${state === "idle"
+      ? `<div class="grid flex-1 grid-cols-2 gap-2 p-2">${["Recepción", "Inventario", "Mensajes", "Ajustes"].map((x) => `<div class="grid place-items-center rounded bg-neutral-100 p-2 text-center text-neutral-700">${x}</div>`).join("")}</div>`
+      : `<div class="${pad}"><div class="rounded border border-[#4d148c]/40 ${pad} font-mono ${state === "busy" ? "typing" : ""}">${state === "busy" ? "8703411177" : "Guía…"}</div></div>
+         <div class="flex-1 overflow-hidden text-neutral-700">${rows}</div>
+         <div class="${pad}"><div class="rounded bg-[#ff6200] py-1 text-center font-semibold text-white">Confirmar</div></div>`}
+  </div>`;
+}
+
+const devices = [
+  { name: "Hermosillo", state: "busy", user: "Martha Ríos", since: "hace 4 min", up: "6 h 12 min", tag: "Piloto" },
+  { name: "Navojoa", state: "recv", user: null, up: "6 h 05 min" },
+  { name: "Loreto", state: "idle", user: null, up: "5 h 58 min" },
+  { name: "Cabo San Lucas", state: "off", user: null, up: null },
+];
+
+document.getElementById("wallGrid").innerHTML = devices.map((d) => {
+  const status = d.state === "off"
+    ? `<span class="inline-flex items-center gap-1 text-xs text-muted-foreground"><span class="h-2 w-2 rounded-full bg-gray-400"></span>Apagado · fuera de horario</span>`
+    : d.user
+      ? `<span class="inline-flex items-center gap-1 text-xs font-medium text-sky-700"><i data-lucide="hand" class="h-3 w-3"></i>${d.user} lo usa · ${d.since}</span>`
+      : `<span class="inline-flex items-center gap-1 text-xs text-emerald-700"><span class="live h-2 w-2 rounded-full bg-emerald-500"></span>En línea · libre</span>`;
+  const btns = d.state === "off"
+    ? `<button class="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border text-xs"><i data-lucide="power" class="h-3.5 w-3.5"></i>Encender</button>`
+    : `<button data-go="device" class="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md border text-xs"><i data-lucide="eye" class="h-3.5 w-3.5"></i>Ver</button>
+       <button data-go="device" class="inline-flex h-8 flex-1 items-center justify-center gap-1.5 rounded-md ${d.user ? "border text-muted-foreground" : "bg-primary text-white"} text-xs font-medium"><i data-lucide="hand" class="h-3.5 w-3.5"></i>${d.user ? "Pedir control" : "Usar"}</button>`;
+  return `<div class="overflow-hidden rounded-xl border bg-card shadow-sm ${d.user ? "ring-2 ring-sky-400/60" : ""}">
+    <div class="flex items-center justify-between border-b px-3 py-2">
+      <span class="flex items-center gap-2 text-sm font-semibold">${d.name}${d.tag ? `<span class="rounded bg-amber-400 px-1.5 text-[10px] font-semibold">${d.tag}</span>` : ""}</span>
+      <button data-go="config" class="text-muted-foreground"><i data-lucide="settings-2" class="h-4 w-4"></i></button>
+    </div>
+    <div class="flex justify-center bg-muted/40 py-4">
+      <div class="phone w-[150px] overflow-hidden rounded-[1.1rem] border-[5px] border-neutral-900 bg-neutral-900 shadow-lg">${leoScreen(d.state, false)}</div>
+    </div>
+    <div class="space-y-2 border-t px-3 py-2.5">
+      ${status}
+      ${d.up ? `<p class="text-[11px] text-muted-foreground">Encendido ${d.up} · ubicación: Bodega ${d.name}</p>` : `<p class="text-[11px] text-muted-foreground">Se enciende 06:00</p>`}
+      <div class="flex gap-2">${btns}</div>
+    </div>
+  </div>`;
+}).join("");
+
+document.getElementById("bigScreen").innerHTML = leoScreen("busy", true);
+
+function go(state) {
+  if (state === "paste") document.querySelector('[data-view="device"]').classList.add("on");
+  document.querySelectorAll("[data-view]").forEach((v) => {
+    const keepDevice = state === "paste" && v.dataset.view === "device";
+    const keepWall = state === "config" && v.dataset.view === "wall";
+    v.classList.toggle("on", v.dataset.view === state || keepDevice || keepWall);
+  });
+  document.querySelectorAll(".state").forEach((b) => { const on = b.dataset.go === state; b.classList.toggle("bg-foreground", on); b.classList.toggle("text-white", on); });
+  lucide.createIcons();
+}
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
+go("wall");
+</script>
+</body>
+</html>
