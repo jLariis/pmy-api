@@ -186,10 +186,24 @@ set_location() {
   fi
 }
 
+leo_component() {
+  local pkg="$1" comp
+  comp=$(adbc shell cmd package resolve-activity --brief -a android.intent.action.MAIN \
+           -c android.intent.category.LAUNCHER "$pkg" 2>/dev/null | tr -d '\r' | tail -1 || true)
+  # Fallback: la pantalla de inicio declarada en el APK de LEO.
+  [[ "$comp" == */* ]] || comp="$pkg/leolite.mainactivity"
+  echo "$comp"
+}
+
 launch_leo() {
   local pkg; pkg=$(leo_pkg)
-  adbc shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
-  c_ok "LEO abierto."
+  local comp; comp=$(leo_component "$pkg")
+  echo "   Abriendo $comp"
+  if adbc shell am start -W -n "$comp" 2>&1 | tr -d '\r' | tee /dev/stderr | grep -qiE '^Error|Exception'; then
+    c_warn "Android no pudo abrir LEO (ver arriba). Corre: sudo bash $0 diag"
+  else
+    c_ok "LEO abierto."
+  fi
 }
 
 # ----------------------------------------------------------------------------- utilidades
@@ -212,10 +226,12 @@ diag() {
     echo "== abi";     adbc shell getprop ro.product.cpu.abilist
     echo "== bridge";  adbc shell getprop ro.dalvik.vm.native.bridge
     echo "== ndk lib"; adbc shell ls -l /system/lib64/libndk_translation.so 2>&1
+    echo "== instalación"; adbc shell dumpsys package "$pkg" | grep -iE "primaryCpuAbi|versionName|enabled=|stopped=|mainactivity" | head -12 || true
+    echo "== pantalla de inicio"; adbc shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$pkg" 2>&1 | tr -d '\r' || true
     echo "== relanzando LEO y esperando 25 s…"
     adbc logcat -c
     adbc shell am force-stop "$pkg" || true
-    adbc shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+    launch_leo || true
     sleep 25
     echo "== vivo?";   adbc shell pidof "$pkg" || echo "LEO NO ESTA CORRIENDO"
     echo "== errores"; adbc logcat -d | grep -iE "FATAL EXCEPTION|AndroidRuntime|monodroid|mono-rt|libndk|native.?bridge|tombstone|LeoLite|Abort message" | head -80 || true
