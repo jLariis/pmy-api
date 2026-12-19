@@ -16,7 +16,8 @@
 # Subcomandos:
 #   setup-leo-piloto.sh <apk>      instala todo y arranca la instancia
 #   setup-leo-piloto.sh status     estado actual (contenedor, LEO, memoria)
-#   setup-leo-piloto.sh monitor    registra el estado cada 5 min en /var/log/leo-piloto.log
+#   setup-leo-piloto.sh diag       relanza LEO y junta los errores en /tmp/leo-diag.txt
+#   setup-leo-piloto.sh monitor   registra el estado cada 5 min en /var/log/leo-piloto.log
 #   setup-leo-piloto.sh ubicacion  vuelve a fijar la ubicación de la bodega
 #   setup-leo-piloto.sh reiniciar  reinicia solo LEO
 #   setup-leo-piloto.sh borrar     elimina el contenedor (CONSERVA los datos en /srv/leo)
@@ -201,6 +202,29 @@ status() {
   printf '%s contenedor=%s leo=%s mem=%s\n' "$(TZ=America/Hermosillo date '+%F %T')" "$cstate" "${pid:+vivo(pid $pid)}${pid:-CERRADO}" "$mem"
 }
 
+diag() {
+  local out=/tmp/leo-diag.txt
+  adb connect "$SERIAL" >/dev/null 2>&1 || true
+  local pkg; pkg=$(leo_pkg)
+  {
+    echo "== status";  status
+    echo "== paquete"; echo "${pkg:-NO INSTALADO}"
+    echo "== abi";     adbc shell getprop ro.product.cpu.abilist
+    echo "== bridge";  adbc shell getprop ro.dalvik.vm.native.bridge
+    echo "== ndk lib"; adbc shell ls -l /system/lib64/libndk_translation.so 2>&1
+    echo "== relanzando LEO y esperando 25 s…"
+    adbc logcat -c
+    adbc shell am force-stop "$pkg" || true
+    adbc shell monkey -p "$pkg" -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1 || true
+    sleep 25
+    echo "== vivo?";   adbc shell pidof "$pkg" || echo "LEO NO ESTA CORRIENDO"
+    echo "== errores"; adbc logcat -d | grep -iE "FATAL EXCEPTION|AndroidRuntime|monodroid|mono-rt|libndk|native.?bridge|tombstone|LeoLite|Abort message" | head -80 || true
+    echo "== gms";     adbc logcat -d | grep -A12 "FATAL EXCEPTION" | grep -iE "gms|Exception|Caused by" | head -30 || true
+    echo "== actividad en pantalla"; adbc shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | head -3 || true
+  } 2>&1 | tee "$out"
+  c_ok "Guardado en $out"
+}
+
 monitor() {
   need_root
   local self; self=$(readlink -f "$0")
@@ -235,11 +259,12 @@ EOF
 # ----------------------------------------------------------------------------- main
 case "${1:-}" in
   status)    status ;;
+  diag)      diag ;;
   monitor)   monitor ;;
   ubicacion) need_root; adb connect "$SERIAL" >/dev/null; set_location ;;
   reiniciar) adb connect "$SERIAL" >/dev/null; adbc shell am force-stop "$(leo_pkg)"; launch_leo ;;
   borrar)    need_root; docker rm -f "$NAME"; c_ok "Contenedor eliminado; datos conservados en $DATA_DIR" ;;
-  ""|-h|--help) sed -n '2,25p' "$0" ;;
+  ""|-h|--help) sed -n '2,26p' "$0" ;;
   *)
     need_root
     APK="$(readlink -f "$1")"
