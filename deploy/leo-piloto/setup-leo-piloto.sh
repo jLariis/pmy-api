@@ -132,8 +132,6 @@ run_container() {
     "$IMAGE" \
     ro.build.tags=release-keys \
     ro.build.type=user \
-    ro.debuggable=0 \
-    ro.secure=1 \
     androidboot.use_memfd=1 \
     androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 \
     ro.product.cpu.abilist=x86_64,arm64-v8a,x86,armeabi-v7a,armeabi \
