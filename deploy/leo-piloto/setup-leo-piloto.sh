@@ -235,6 +235,10 @@ diag() {
     sleep 25
     echo "== vivo?";   adbc shell pidof "$pkg" || echo "LEO NO ESTA CORRIENDO"
     echo "== errores"; adbc logcat -d | grep -iE "FATAL EXCEPTION|AndroidRuntime|monodroid|mono-rt|libndk|native.?bridge|tombstone|LeoLite|Abort message" | head -80 || true
+    local first; first=$(adbc logcat -d | grep -oE 'Start proc [0-9]+:LeoLiteApp' | head -1 | grep -oE '[0-9]+' || true)
+    echo "== primer arranque completo (pid ${first:-?})"
+    [[ -n "$first" ]] && { adbc logcat -d | awk -v p="$first" '$3==p' | grep -v 'GREF' | head -120 || true; }
+    echo "== buffer de crashes"; adbc logcat -d -b crash | tail -40 || true
     echo "== gms";     adbc logcat -d | grep -A12 "FATAL EXCEPTION" | grep -iE "gms|Exception|Caused by" | head -30 || true
     echo "== actividad en pantalla"; adbc shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" | head -3 || true
   } 2>&1 | tee "$out"
