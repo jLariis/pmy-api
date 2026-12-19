@@ -32,15 +32,22 @@ ADB_PORT="${ADB_PORT:-5560}"
 MEM="${MEM:-3g}"
 CPUS="${CPUS:-2}"
 ANDROID="${ANDROID:-11.0.0}"
+BRIDGE="${BRIDGE:-ndk}"            # traductor ARM→x86: ndk | houdini
+
+case "$BRIDGE" in
+  houdini) IMG_TAG="${ANDROID}_gapps_houdini"; BUILD_FLAG="-i"; NATIVE_BRIDGE="libhoudini.so" ;;
+  ndk)     IMG_TAG="${ANDROID}_gapps_ndk";     BUILD_FLAG="-n"; NATIVE_BRIDGE="libndk_translation.so" ;;
+  *) echo "BRIDGE debe ser 'ndk' o 'houdini' (recibí '$BRIDGE')"; exit 1 ;;
+esac
 
 NAME="leo-${SLUG}"
-DATA_DIR="/srv/leo/${SLUG}/data"
+DATA_DIR="/srv/leo/${SLUG}/data-${BRIDGE}"
 SERIAL="127.0.0.1:${ADB_PORT}"
-IMAGE="redroid/redroid:${ANDROID}_gapps_ndk"
+IMAGE="redroid/redroid:${IMG_TAG}"
 SCRIPT_DIR="/opt/redroid-script"
 LOG="/var/log/leo-piloto.log"
-STATE_FILE="/srv/leo/${SLUG}/leo-package"
-XBIN_DIR="/srv/leo/_shared/xbin-sin-su"
+STATE_FILE="/srv/leo/${SLUG}/leo-package-${BRIDGE}"
+XBIN_DIR="/srv/leo/_shared/xbin-sin-su-${BRIDGE}"
 
 c_ok()   { printf '\e[32m✔ %s\e[0m\n' "$*"; }
 c_info() { printf '\e[36m→ %s\e[0m\n' "$*"; }
@@ -58,7 +65,7 @@ leo_pkg() {
 
 # ----------------------------------------------------------------------------- 1
 preflight() {
-  c_info "Revisando el servidor…"
+  c_info "Revisando el servidor… (traductor: $BRIDGE · imagen: $IMAGE)"
   [[ "$(uname -m)" == "x86_64" ]] || c_warn "Arquitectura $(uname -m): este script asume x86_64."
   local mem_gb; mem_gb=$(awk '/MemAvailable/ {printf "%.1f", $2/1024/1024}' /proc/meminfo)
   local total_gb; total_gb=$(awk '/MemTotal/ {printf "%.1f", $2/1024/1024}' /proc/meminfo)
@@ -104,7 +111,7 @@ build_image() {
   # shellcheck disable=SC1091
   source .venv/bin/activate
   [[ -f requirements.txt ]] && pip install -q -r requirements.txt
-  python3 redroid.py -a "$ANDROID" -g -n
+  python3 redroid.py -a "$ANDROID" -g "$BUILD_FLAG"
   deactivate
   cd - >/dev/null
   docker image inspect "$IMAGE" >/dev/null 2>&1 || { c_err "No se generó $IMAGE. Revisa la salida de redroid-script."; docker images | grep redroid; exit 1; }
@@ -149,7 +156,7 @@ run_container() {
     ro.enable.native.bridge.exec=1 \
     ro.vendor.enable.native.bridge.exec=1 \
     ro.vendor.enable.native.bridge.exec64=1 \
-    ro.dalvik.vm.native.bridge=libndk_translation.so \
+    ro.dalvik.vm.native.bridge=$NATIVE_BRIDGE \
     ro.ndk_translation.version=0.2.3 >/dev/null
   c_ok "Contenedor creado."
 }
