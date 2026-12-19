@@ -169,6 +169,13 @@ case "${1:-}" in
       if ssh_ready; then c_ok "VM encendida y SSH responde."; else c_warn "VM encendida, SSH aún no responde (sigue arrancando)."; fi
     else c_warn "VM apagada."; fi ;;
   entrar)   exec ssh -i "$SSHKEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no "$VM_USER@127.0.0.1" ;;
+  copiar-apk)
+    [[ -f "${2:-}" ]] || { c_err "Uso: sudo bash $0 copiar-apk /tmp/leo.apk"; exit 1; }
+    scp -i "$SSHKEY" -P "$SSH_PORT" -o StrictHostKeyChecking=no "$2" "$VM_USER@127.0.0.1:/tmp/leo.apk" \
+      && c_ok "APK copiado a la VM en /tmp/leo.apk" ;;
+  clonar-repo)
+    ssh -i "$SSHKEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no "$VM_USER@127.0.0.1" \
+      'cd ~ && (git -C pmy-api pull || git clone https://github.com/jLariis/pmy-api.git) && echo LISTO' ;;
   apagar)
     if is_running; then kill "$(cat "$PIDF")" && rm -f "$PIDF" && c_ok "VM apagada."; else c_warn "No estaba encendida."; fi ;;
   log)      echo "=== serial ==="; tail -n 40 "$QLOG" 2>/dev/null || c_warn "Sin serial ($QLOG)."
