@@ -79,10 +79,16 @@ install_deps() {
 # ----------------------------------------------------------------------------- 3
 kernel_modules() {
   c_info "Cargando binder (necesario para Android en contenedor)…"
-  modprobe binder_linux devices="binder,hwbinder,vndbinder"
+  modprobe binder_linux devices="binder,hwbinder,vndbinder" 2>/dev/null || true
   echo 'binder_linux' > /etc/modules-load.d/redroid.conf
   echo 'options binder_linux devices="binder,hwbinder,vndbinder"' > /etc/modprobe.d/redroid.conf
-  lsmod | grep -q binder_linux && c_ok "binder_linux cargado (persistente tras reinicio)."
+  # binder puede venir como módulo (aparece en lsmod) o integrado al kernel (binderfs en /proc/filesystems).
+  if lsmod | grep -q '^binder_linux' || grep -qw binder /proc/filesystems || [[ -e /dev/binder ]]; then
+    c_ok "binder disponible ($(lsmod | grep -q '^binder_linux' && echo módulo || echo integrado al kernel))."
+  else
+    c_err "Este kernel ($(uname -r)) no tiene binder. Manda esta salida para revisarlo."
+    exit 1
+  fi
 }
 
 # ----------------------------------------------------------------------------- 4
