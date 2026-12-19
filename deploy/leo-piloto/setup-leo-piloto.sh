@@ -120,10 +120,15 @@ run_container() {
     return
   fi
   prepare_clean_xbin
+  seed_adb_key
   c_info "Creando contenedor $NAME (adb solo en 127.0.0.1:${ADB_PORT}, ${MEM} RAM, ${CPUS} CPU)…"
-  # LEO revisa que el equipo sea de fábrica (RootBeer) y se cierra si ve el binario `su`
-  # o props de depuración. Montamos /system/xbin sin `su` y presentamos el build como
-  # release para que LEO (que la sucursal ya usa con licencia) arranque igual que en BlueStacks.
+  # LEO revisa que el equipo sea de fábrica (RootBeer) y se cierra con cada señal:
+  # el binario `su`, test-keys, y props de depuración (ro.debuggable/ro.secure).
+  # - /system/xbin sin `su`, build release-keys/user.
+  # - ro.debuggable=0 + ro.secure=1 para pasar checkForDangerousProps.
+  #   ro.secure=1 apaga el adb abierto, así que pre-autorizamos nuestra llave en
+  #   /data/misc/adb/adb_keys (seed_adb_key) para no perder el control del contenedor.
+  # LEO lo usa la sucursal con licencia, en su propio contenedor, solo para recepción/inventario.
   docker run -d --name "$NAME" --restart unless-stopped --privileged \
     --memory "$MEM" --cpus "$CPUS" \
     -v "$DATA_DIR:/data" \
@@ -132,6 +137,8 @@ run_container() {
     "$IMAGE" \
     ro.build.tags=release-keys \
     ro.build.type=user \
+    ro.debuggable=0 \
+    ro.secure=1 \
     androidboot.use_memfd=1 \
     androidboot.redroid_width=720 androidboot.redroid_height=1280 androidboot.redroid_dpi=320 \
     ro.product.cpu.abilist=x86_64,arm64-v8a,x86,armeabi-v7a,armeabi \
@@ -145,6 +152,24 @@ run_container() {
     ro.dalvik.vm.native.bridge=libndk_translation.so \
     ro.ndk_translation.version=0.2.3 >/dev/null
   c_ok "Contenedor creado."
+}
+
+seed_adb_key() {
+  # Con ro.secure=1 adbd exige una llave autorizada. Pre-sembramos la pública del
+  # servidor adb (root) en el volumen /data para que adb siga funcionando sin pedir permiso.
+  adb start-server >/dev/null 2>&1 || true
+  local pub="$HOME/.android/adbkey.pub"
+  [[ -f "$pub" ]] || pub="/root/.android/adbkey.pub"
+  if [[ ! -f "$pub" ]]; then
+    c_warn "No encuentro la llave pública de adb; generándola…"
+    adb keygen "${HOME:-/root}/.android/adbkey" >/dev/null 2>&1 || true
+    pub="${HOME:-/root}/.android/adbkey.pub"
+  fi
+  [[ -f "$pub" ]] || { c_err "No pude obtener la llave pública de adb ($pub)."; exit 1; }
+  mkdir -p "$DATA_DIR/misc/adb"
+  cp "$pub" "$DATA_DIR/misc/adb/adb_keys"
+  chmod 644 "$DATA_DIR/misc/adb/adb_keys"
+  c_ok "Llave de adb autorizada en el contenedor."
 }
 
 prepare_clean_xbin() {
@@ -166,6 +191,7 @@ recreate() {
   wait_boot
   echo "   su visible?  $(adbc shell 'ls /system/xbin/su 2>/dev/null || echo NO' | tr -d '\r')"
   echo "   build tags:  $(adbc shell getprop ro.build.tags | tr -d '\r')"
+  echo "   debuggable:  $(adbc shell getprop ro.debuggable | tr -d '\r')  ·  secure: $(adbc shell getprop ro.secure | tr -d '\r')"
   set_location || c_warn "No se pudo fijar la ubicación (reintenta con: sudo bash $0 ubicacion)."
   launch_leo
   sleep 15
@@ -174,14 +200,22 @@ recreate() {
 
 wait_boot() {
   c_info "Esperando a que Android termine de arrancar…"
+  local devstate
   for _ in $(seq 1 60); do
     adb connect "$SERIAL" >/dev/null 2>&1 || true
+    devstate=$(adb devices | awk -v s="$SERIAL" '$1==s {print $2}')
+    if [[ "$devstate" == "unauthorized" ]]; then
+      # La llave pre-sembrada aún no la carga adbd; reiniciar el servidor adb la reofrece.
+      adb kill-server >/dev/null 2>&1; adb start-server >/dev/null 2>&1; sleep 2; continue
+    fi
     if [[ "$(adbc shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" == "1" ]]; then
       c_ok "Android arrancó."; return
     fi
     sleep 5
   done
-  c_err "Android no arrancó en 5 min. Logs: docker logs $NAME | tail -50"; exit 1
+  c_err "Android no arrancó en 5 min (adb: ${devstate:-sin conexión}). Logs: docker logs $NAME | tail -50"
+  [[ "$devstate" == "unauthorized" ]] && c_warn "adb quedó 'unauthorized': la llave pre-sembrada no se aceptó."
+  exit 1
 }
 
 # ----------------------------------------------------------------------------- 6
