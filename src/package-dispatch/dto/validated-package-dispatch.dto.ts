@@ -8,6 +8,8 @@ export class ValidatedPackageDispatchDto {
     /** JD (pieza DHL, `dhlUniqueId`). Identificador PRINCIPAL para DHL; la guía (AWB) es secundaria. */
     jd?: string
     commitDateTime?: Date
+    /** Cuándo nos dieron el paquete (vencimiento: llegó vencido vs se nos venció). */
+    receivedAt?: Date | null
     consNumber?: string
     consolidated?: Consolidated
     isHighValue?: boolean

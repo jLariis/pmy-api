@@ -2426,6 +2426,7 @@ export class ShipmentsService {
                       receivedByName: shipment.receivedByName,
                       payment: shipment.payment,
                       commitDateTime: shipment.commitDateTime,
+                      receivedAt: (shipment as any).receivedAt ?? null,
                     })
                     .where('id = :id', { id: shipment.id })
                     .execute();
