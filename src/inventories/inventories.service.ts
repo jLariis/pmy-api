@@ -23,6 +23,7 @@ import { INVENTORY_STATUS_SOURCE, realMovementSql } from 'src/common/inventory-m
 import { buildCcList, escapeHtml, pickCriticalPackages } from './inventory-critical.util';
 import { canAccessSubsidiary, foreignTrackings } from './inventory-scope.util';
 import { expiryOrigin, ExpirySummary, markReceivedSql, summarizeExpiry } from 'src/common/expiry-origin.util';
+import { inventoryStatusAction, mergeStatusSummary, planInventoryStatus } from './inventory-bodega.util';
 import {
   DEX_STATUSES,
   diffInventories,
@@ -149,30 +150,32 @@ export class InventoriesService {
       const now = new Date();
       //const utcDate = fromZonedTime(now, 'America/Hermosillo');
 
-      // 4. Generar historial para cada paquete (Bulk History)
-      const historyRecords: ShipmentStatus[] = [];
+      // 4. Lo contado ESTÁ en bodega: pasa a "En bodega" (regla 2026-12-18), salvo las que el
+      //    sistema da por terminadas (conflicto, no se tocan) y las que ya se movieron después
+      //    del conteo (inventario guardado tarde: no se corrige lo que ya siguió su camino).
+      const movedAfterS = await this.realMovementAfter(queryRunner, 'shipmentId', shipmentsToSave, savedInventory.inventoryDate);
+      const movedAfterC = await this.realMovementAfter(queryRunner, 'chargeShipmentId', chargeShipmentsToSave, savedInventory.inventoryDate);
+      const planS = planInventoryStatus(shipmentsToSave, movedAfterS);
+      const planC = planInventoryStatus(chargeShipmentsToSave, movedAfterC);
+      const toBodega = new Set<string>([...planS.toBodega, ...planC.toBodega].map((p) => String(p.id)));
 
-      // Historial para Shipments normales
-      shipmentsToSave.forEach(s => {
+      // Historial: un renglón por paquete, marcado como inventario (no es movimiento: no quita el
+      // LD). La nota conserva "confirmado en inventario físico" para los lectores por nota.
+      const historyRecords: ShipmentStatus[] = [];
+      const historyFor = (p: Shipment | ChargeShipment, f2: boolean, rel: 'shipment' | 'chargeShipment') => {
+        const corrected = toBodega.has(String(p.id));
         historyRecords.push(queryRunner.manager.create(ShipmentStatus, {
-          status: s.status, // Mantenemos su status actual (probablemente EN_BODEGA)
-          notes: `Paquete confirmado en inventario físico (Folio Inv: ${savedInventory.id}) en ${subsidiaryObj.name}`,
+          status: corrected ? ShipmentStatusType.EN_BODEGA : p.status,
+          notes:
+            `Paquete${f2 ? ' F2' : ''} confirmado en inventario físico (Folio Inv: ${savedInventory.id}) en ${subsidiaryObj.name}` +
+            (corrected ? ` · pasa a En bodega (estaba: ${p.status})` : ''),
           timestamp: now,
           source: INVENTORY_STATUS_SOURCE, // no es movimiento (ver inventory-movement.util)
-          shipment: s
+          [rel]: p,
         }));
-      });
-
-      // Historial para ChargeShipments (F2)
-      chargeShipmentsToSave.forEach(cs => {
-        historyRecords.push(queryRunner.manager.create(ShipmentStatus, {
-          status: cs.status,
-          notes: `Paquete F2 confirmado en inventario físico (Folio Inv: ${savedInventory.id}) en ${subsidiaryObj.name}`,
-          timestamp: now,
-          source: INVENTORY_STATUS_SOURCE,
-          chargeShipment: cs
-        }));
-      });
+      };
+      shipmentsToSave.forEach((s) => historyFor(s, false, 'shipment'));
+      chargeShipmentsToSave.forEach((cs) => historyFor(cs, true, 'chargeShipment'));
 
       // Guardado masivo de historiales
       if (historyRecords.length > 0) {
@@ -199,6 +202,16 @@ export class InventoriesService {
         this.logger.warn(`No se guardó el estatus al inventario (¿falta la migración 122?): ${e?.message}`);
       }
 
+      // Ya con la foto tomada (statusAtInventory = lo que decía el sistema), se corrige el estatus.
+      if (planS.toBodega.length) {
+        await queryRunner.manager.update(Shipment, { id: In(planS.toBodega.map((p) => p.id)) }, { status: ShipmentStatusType.EN_BODEGA });
+      }
+      if (planC.toBodega.length) {
+        await queryRunner.manager.update(ChargeShipment, { id: In(planC.toBodega.map((p) => p.id)) }, { status: ShipmentStatusType.EN_BODEGA });
+      }
+      for (const p of [...planS.toBodega, ...planC.toBodega]) p.status = ShipmentStatusType.EN_BODEGA; // el correo usa estos
+      const statusSummary = mergeStatusSummary(planS.summary, planC.summary);
+
       // Si nunca se desembarcó, el primer inventario que lo cuenta es cuando "nos lo dieron".
       for (const [table, list] of [['shipment', shipmentsToSave], ['charge_shipment', chargeShipmentsToSave]] as const) {
         if (!list.length) continue;
@@ -212,8 +225,11 @@ export class InventoriesService {
       // 5. Confirmar transacción
       await queryRunner.commitTransaction();
       
-      this.logger.log(`Inventario guardado. ID: ${savedInventory.id}. Sucursal: ${subsidiaryObj.name}`);
-      return savedInventory;
+      this.logger.log(
+        `Inventario guardado. ID: ${savedInventory.id}. Sucursal: ${subsidiaryObj.name}. ` +
+          `A En bodega: ${statusSummary.corrected}, conflictos: ${statusSummary.conflicts}, movidas después: ${statusSummary.skippedLater}`,
+      );
+      return Object.assign(savedInventory, { statusSummary });
 
     } catch (error) {
       // Si algo falla, rollback de todo el inventario e historiales
@@ -223,6 +239,27 @@ export class InventoriesService {
     } finally {
       await queryRunner.release();
     }
+  }
+
+  /** Ids con algún movimiento REAL (no inventario) posterior al momento del conteo. */
+  private async realMovementAfter(
+    db: { query(sql: string, params?: any[]): Promise<any> },
+    fk: 'shipmentId' | 'chargeShipmentId',
+    pkgs: { id: string }[],
+    after: Date,
+  ): Promise<Set<string>> {
+    const out = new Set<string>();
+    const ids = pkgs.map((p) => p.id);
+    for (let i = 0; i < ids.length; i += 800) {
+      const part = ids.slice(i, i + 800);
+      const rows: any[] = (await db.query(
+        `SELECT DISTINCT ${fk} AS id FROM shipment_status
+          WHERE ${fk} IN (${part.map(() => '?').join(',')}) AND timestamp > ? AND ${realMovementSql()}`,
+        [...part, after],
+      )) ?? [];
+      for (const r of rows) out.add(String(r.id));
+    }
+    return out;
   }
 
   async validatePackage(
@@ -986,6 +1023,29 @@ export class InventoriesService {
       const cm = new Map(charges.map((r) => [String(r.id), r.st ?? null]));
       for (const p of (inventory.shipments ?? []) as any[]) p.statusAtInventory = sm.get(String(p.id)) ?? null;
       for (const p of (inventory.chargeShipments ?? []) as any[]) p.statusAtInventory = cm.get(String(p.id)) ?? null;
+
+      // Qué hizo ESTE inventario con el estatus: corregida a En bodega (lo dice su renglón de
+      // historial) o conflicto (el sistema la daba por terminada al contarla; no se cambió).
+      const fixedIds = new Set<string>();
+      for (const [fk, list] of [['shipmentId', inventory.shipments ?? []], ['chargeShipmentId', inventory.chargeShipments ?? []]] as const) {
+        const ids = (list as any[]).map((p) => String(p.id));
+        for (let i = 0; i < ids.length; i += 800) {
+          const part = ids.slice(i, i + 800);
+          const rows: any[] = await this.dataSource.query(
+            `SELECT ${fk} AS id FROM shipment_status
+              WHERE ${fk} IN (${part.map(() => '?').join(',')}) AND source = ? AND notes LIKE ?`,
+            [...part, INVENTORY_STATUS_SOURCE, `%(Folio Inv: ${inventory.id})%pasa a En bodega%`],
+          );
+          for (const r of rows) fixedIds.add(String(r.id));
+        }
+      }
+      for (const p of [...(inventory.shipments ?? []), ...(inventory.chargeShipments ?? [])] as any[]) {
+        p.inventoryStatusChange = fixedIds.has(String(p.id))
+          ? 'corrected'
+          : p.statusAtInventory && inventoryStatusAction(p.statusAtInventory) === 'conflict'
+            ? 'conflict'
+            : null;
+      }
     } catch (e) {
       // Sin la migración 122 el detalle sigue funcionando (solo estatus actual).
       this.logger.warn(`No se pudo leer el estatus al inventario: ${e?.message}`);

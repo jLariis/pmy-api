@@ -225,10 +225,49 @@ describe('InventoriesService.create — tipo y guías no incluidas', () => {
     const { svc, qr } = makeSvc({
       shipments: [{ id: 's1', trackingNumber: '111', status: 'en_bodega', subsidiary: { id: 'sub-1' } }],
     });
-    qr.query.mockRejectedValueOnce(new Error("Unknown column 'statusAtInventory'"));
+    qr.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("statusAtInventory")) throw new Error("Unknown column 'statusAtInventory'");
+      return [];
+    });
     await expect(svc.create({ shipments: ['s1'], chargeShipments: [], subsidiary: { id: 'sub-1' } }, 'u1')).resolves.toEqual(
       expect.objectContaining({ id: 'inv-1' }),
     );
     expect(qr.commitTransaction).toHaveBeenCalled();
+  });
+  it("lo contado pasa a En bodega DESPUÉS de tomar la foto; lo entregado queda en conflicto sin tocar", async () => {
+    const { svc, qr, created } = makeSvc({
+      shipments: [
+        { id: "s1", trackingNumber: "111", status: "en_ruta", subsidiary: { id: "sub-1" } },
+        { id: "s2", trackingNumber: "222", status: "entregado", subsidiary: { id: "sub-1" } },
+        { id: "s3", trackingNumber: "333", status: "en_bodega", subsidiary: { id: "sub-1" } },
+      ],
+    });
+    const order: string[] = [];
+    qr.query.mockImplementation(async (sql: string) => { order.push(sql.includes("statusAtInventory") ? "foto" : "q"); return []; });
+    (qr.manager as any).update = jest.fn(async () => { order.push("update"); });
+    const saved = await svc.create({ shipments: ["s1", "s2", "s3"], chargeShipments: [], subsidiary: { id: "sub-1" } }, "u1");
+
+    expect((qr.manager as any).update).toHaveBeenCalledTimes(1);
+    expect((qr.manager as any).update.mock.calls[0][1]).toEqual({ id: expect.objectContaining({ _value: ["s1"] }) });
+    expect((qr.manager as any).update.mock.calls[0][2]).toEqual({ status: "en_bodega" });
+    expect(order.indexOf("foto")).toBeLessThan(order.indexOf("update"));
+
+    const h = created.filter((c) => c.notes?.includes("inventario físico"));
+    expect(h.find((c) => c.shipment.id === "s1")).toMatchObject({ status: "en_bodega", source: "inventory" });
+    expect(h.find((c) => c.shipment.id === "s1").notes).toContain("pasa a En bodega (estaba: en_ruta)");
+    expect(h.find((c) => c.shipment.id === "s2").status).toBe("entregado");
+    expect(saved.statusSummary).toMatchObject({ inBodega: 2, corrected: 1, conflicts: 1, correctedFrom: { ruta: 1 } });
+  });
+
+  it("no corrige lo que tuvo un movimiento real después del conteo (inventario guardado tarde)", async () => {
+    const { svc, qr } = makeSvc({
+      shipments: [{ id: "s1", trackingNumber: "111", status: "en_ruta", subsidiary: { id: "sub-1" } }],
+    });
+    qr.query.mockImplementation(async (sql: string, params: any[]) =>
+      sql.includes("SELECT DISTINCT shipmentId") ? (expect(sql).toContain("source"), [{ id: "s1" }]) : []);
+    (qr.manager as any).update = jest.fn();
+    const saved = await svc.create({ shipments: ["s1"], chargeShipments: [], subsidiary: { id: "sub-1" }, inventoryDate: "2026-12-18T08:00:00Z" }, "u1");
+    expect((qr.manager as any).update).not.toHaveBeenCalled();
+    expect(saved.statusSummary).toMatchObject({ corrected: 0, skippedLater: 1 });
   });
 });

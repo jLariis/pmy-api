@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Inventario pone En bodega — PMY App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+        colors: {
+          border: "hsl(0 0% 89.8%)", background: "hsl(0 0% 100%)", foreground: "hsl(20 14.3% 4.1%)",
+          primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+          muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+          card: { DEFAULT: "hsl(0 0% 100%)" },
+          sidebar: { DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)", primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)" },
+        },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  [data-view]:not(.on) { display: none !important; }
+  i[data-lucide] { display: inline-flex; }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<div class="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="form">1 · Captura (antes de guardar)</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="saved">2 · Guardado</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="detail">3 · Detalle del inventario</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="monitor">4 · Monitoreo</button>
+</div>
+
+<div class="flex min-h-screen">
+  <aside class="sticky top-0 hidden h-screen w-60 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="grid size-11 place-items-center rounded-lg bg-sidebar-primary text-white"><i data-lucide="package" class="h-6 w-6"></i></div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.10.0</span></div>
+    </div>
+    <nav class="mt-3 flex-1 space-y-1 px-2 text-sm">
+      <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Bodega</p>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="log-in" class="h-4 w-4"></i>Entrada</a>
+      <a class="flex items-center gap-2 rounded-md bg-sidebar-accent/50 px-2 py-1.5 font-medium"><i data-lucide="warehouse" class="h-4 w-4"></i>Inventarios</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="truck" class="h-4 w-4"></i>Salida</a>
+      <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="radar" class="h-4 w-4"></i>Monitoreo</a>
+    </nav>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+    <!-- 1 · Captura -->
+    <section data-view="form" class="on">
+      <header class="sticky top-0 z-30 border-b bg-background/80 shadow-sm backdrop-blur-md">
+        <div class="flex flex-wrap items-center gap-3 px-6 py-3">
+          <span class="grid h-10 w-10 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-white"><i data-lucide="package-check" class="h-5 w-5"></i></span>
+          <div class="min-w-0 flex-1">
+            <h1 class="text-lg font-semibold">Nuevo inventario</h1>
+            <p class="text-sm text-muted-foreground">Escanea y valida los paquetes que están en bodega · <span class="font-medium text-foreground">Cabo San Lucas</span></p>
+          </div>
+          <button class="inline-flex h-9 w-40 items-center justify-between rounded-md border px-3 text-sm">Inicial<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button>
+          <button class="inline-flex h-9 items-center gap-1.5 rounded-md border px-3 text-sm"><i data-lucide="more-horizontal" class="h-4 w-4"></i>Más acciones</button>
+          <button data-go="saved" class="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-white"><i data-lucide="send" class="h-4 w-4"></i>Guardar inventario (245)</button>
+        </div>
+      </header>
+      <div class="space-y-3 px-6 pb-28 pt-4">
+        <div class="relative"><i data-lucide="scan-barcode" class="absolute left-3 top-2.5 h-4 w-4 text-muted-foreground"></i><input class="h-10 w-full rounded-md border pl-9 text-sm" placeholder="Escanea o escribe la guía…" /></div>
+
+        <!-- NUEVO: qué va a pasar con los estatus al guardar -->
+        <div class="rounded-lg border bg-sky-50/60 px-4 py-3">
+          <div class="flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+            <i data-lucide="warehouse" class="h-4 w-4 text-sky-700"></i>
+            <span class="font-medium text-sky-900">Al guardar, los 243 paquetes quedan <b>En bodega</b>.</span>
+            <span class="text-sky-900/80">Se corrigen 37:</span>
+            <span class="rounded-md bg-violet-50 px-1.5 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20">12 En ruta</span>
+            <span class="rounded-md bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20">20 con DEX</span>
+            <span class="rounded-md bg-gray-50 px-1.5 py-0.5 text-xs font-medium text-gray-700 ring-1 ring-inset ring-gray-500/20">5 Pendiente</span>
+            <button class="ml-auto text-xs font-medium text-sky-800 underline">Ver las 37</button>
+          </div>
+          <div class="mt-2 flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-50 px-3 py-2 text-sm">
+            <i data-lucide="triangle-alert" class="mt-0.5 h-4 w-4 shrink-0 text-amber-600"></i>
+            <div>
+              <span class="font-semibold text-amber-900">2 en conflicto:</span>
+              <span class="text-amber-900">el sistema dice que ya se entregaron o se devolvieron a FedEx, pero están aquí.</span>
+              <span class="text-amber-800/90">Se guardan en el inventario <b>sin cambiar su estatus</b> y quedan para revisión.</span>
+              <button class="ml-1 text-xs font-medium text-amber-900 underline">Ver las 2</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-lg border">
+          <div class="flex items-center justify-between border-b bg-muted/40 px-4 py-2 text-xs text-muted-foreground"><span>FEDEX · 245</span><span>Por paquetería</span></div>
+          <div id="formRows" class="divide-y text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 2 · Guardado (toast sobre el historial) -->
+    <section data-view="saved" class="px-6 pt-6">
+      <h2 class="text-lg font-semibold">Historial de Inventarios</h2>
+      <p class="text-sm text-muted-foreground">Inventarios de la semana seleccionada</p>
+      <div class="mt-4 h-64 rounded-lg border bg-muted/20"></div>
+      <div class="fixed right-6 top-6 z-50 w-[380px] rounded-lg border bg-white p-4 shadow-xl">
+        <div class="flex gap-3">
+          <i data-lucide="circle-check" class="h-5 w-5 shrink-0 text-emerald-600"></i>
+          <div class="text-sm">
+            <p class="font-semibold">Inventario Inicial guardado y enviado por correo</p>
+            <p class="mt-1 text-muted-foreground">243 paquetes quedaron <b class="text-foreground">En bodega</b> (37 se corrigieron).</p>
+            <p class="mt-1 text-amber-800"><i data-lucide="triangle-alert" class="mr-1 inline h-3.5 w-3.5"></i>2 en conflicto quedaron para revisión.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 · Detalle -->
+    <section data-view="detail" class="px-6 pt-6">
+      <div class="mx-auto max-w-5xl rounded-lg border bg-background p-6 shadow-xl">
+        <div class="mb-3 flex items-start justify-between">
+          <div>
+            <h3 class="flex items-center gap-2 text-lg font-semibold"><i data-lucide="package-check" class="h-5 w-5"></i>Detalle de inventario <span class="rounded-md bg-amber-400 px-1.5 text-xs">Inicial</span></h3>
+            <p class="text-sm text-muted-foreground">Fecha: <b class="text-foreground">18/12/2026, 08:12</b> · Folio: <span class="font-mono text-foreground">390421779479</span> · Paquetes: <b class="text-foreground">245</b></p>
+          </div>
+          <span class="text-sm text-muted-foreground"><i data-lucide="map-pin" class="inline h-4 w-4"></i> Cabo San Lucas</span>
+        </div>
+
+        <!-- NUEVO: estatus que dejó el inventario -->
+        <div class="grid gap-2 md:grid-cols-3">
+          <button class="rounded-lg border p-3 text-left">
+            <p class="text-xs text-muted-foreground">Quedaron En bodega</p>
+            <p class="text-2xl font-semibold">243</p>
+            <p class="text-[11px] text-muted-foreground">206 ya lo estaban</p>
+          </button>
+          <button class="rounded-lg border border-sky-500/40 bg-sky-50 p-3 text-left ring-2 ring-foreground/30 ring-offset-1">
+            <p class="text-xs text-sky-800">Se corrigieron a En bodega</p>
+            <p class="text-2xl font-semibold text-sky-900">37</p>
+            <p class="text-[11px] text-sky-800">12 En ruta · 20 con DEX · 5 Pendiente</p>
+          </button>
+          <button class="rounded-lg border border-amber-500/40 bg-amber-50 p-3 text-left">
+            <p class="flex items-center gap-1 text-xs text-amber-800"><i data-lucide="triangle-alert" class="h-3.5 w-3.5"></i>En conflicto</p>
+            <p class="text-2xl font-semibold text-amber-900">2</p>
+            <p class="text-[11px] text-amber-800">el sistema dice entregada/devuelta · no se cambió</p>
+          </button>
+        </div>
+
+        <div class="mt-4 overflow-hidden rounded-lg border">
+          <div id="detailRows" class="divide-y text-sm"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4 · Monitoreo -->
+    <section data-view="monitor" class="px-6 pt-6">
+      <h2 class="text-lg font-semibold">Monitoreo · Ruta CSL-03 · 17/12</h2>
+      <p class="mb-3 text-sm text-muted-foreground">Un paquete con DEX que se contó en inventario: el estatus es En bodega y el DEX sigue visible.</p>
+      <div class="overflow-hidden rounded-lg border">
+        <table class="w-full text-sm">
+          <thead class="border-b bg-muted/40 text-left text-[13px] text-muted-foreground"><tr><th class="px-4 py-2.5 font-medium">Guía</th><th class="px-3 py-2.5 font-medium">Destinatario</th><th class="px-3 py-2.5 font-medium">Estatus</th><th class="px-3 py-2.5 font-medium">Último movimiento</th></tr></thead>
+          <tbody class="divide-y">
+            <tr><td class="px-4 py-3 font-mono">870341002291</td><td class="px-3 py-3">Carlos Ojeda</td>
+              <td class="px-3 py-3"><span class="rounded-md bg-sky-50 px-1.5 py-0.5 text-xs font-medium text-sky-700 ring-1 ring-inset ring-sky-600/20">En bodega</span> <span class="ml-1 rounded-md bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20">último DEX 08</span></td>
+              <td class="px-3 py-3 text-xs text-muted-foreground">17/12 15:40 · DEX 08 · Cliente ausente → 17/12 20:24 · En bodega por inventario DEX</td></tr>
+            <tr><td class="px-4 py-3 font-mono">870341003377</td><td class="px-3 py-3">Ana Lucía Peralta</td>
+              <td class="px-3 py-3"><span class="rounded-md bg-emerald-50 px-1.5 py-0.5 text-xs font-medium text-emerald-700 ring-1 ring-inset ring-emerald-600/20">Entregado</span></td>
+              <td class="px-3 py-3 text-xs text-muted-foreground">17/12 14:02 · Entregado</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script>
+const P = {
+  ruta: "bg-violet-50 text-violet-700 ring-violet-600/20", dex: "bg-red-50 text-red-700 ring-red-600/20",
+  pend: "bg-gray-50 text-gray-700 ring-gray-500/20", bodega: "bg-sky-50 text-sky-700 ring-sky-600/20",
+  ok: "bg-emerald-50 text-emerald-700 ring-emerald-600/20",
+};
+const pill = (cls, t) => `<span class="whitespace-nowrap rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${cls}">${t}</span>`;
+const arrow = `<i data-lucide="arrow-right" class="h-3 w-3 text-muted-foreground"></i>`;
+const rows = [
+  ["870340998812", "Restaurante La Lupita", "bodega", "En bodega", null],
+  ["870341003377", "Ana Lucía Peralta", "ruta", "En ruta", "fix"],
+  ["870341002291", "Carlos Ojeda", "dex", "DEX 08 · Cliente ausente", "fix"],
+  ["870341004410", "María Soto", "ok", "Entregado", "conflict"],
+  ["870341117730", "Jorge Amador", "pend", "Pendiente", "fix"],
+];
+function rowHtml([g, d, k, label, kind], detail) {
+  const right = kind === "conflict"
+    ? `${pill(P.ok, label)}<span class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-amber-500 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="triangle-alert" class="h-3 w-3"></i>Conflicto · no se cambia</span>`
+    : kind === "fix"
+      ? `${pill(P[k], label)}${arrow}${pill(P.bodega, "En bodega")}${detail ? `<span class="text-[11px] text-muted-foreground">por este inventario</span>` : `<span class="text-[11px] text-sky-700">al guardar</span>`}`
+      : pill(P.bodega, label);
+  return `<div class="flex items-center gap-3 px-4 py-2.5 ${kind === "conflict" ? "border-l-4 border-l-amber-500 bg-amber-50/40" : "border-l-4 border-l-transparent"}">
+    <span class="rounded bg-[#4d148c] px-1.5 py-0.5 text-[10px] font-bold text-white">FEDEX</span>
+    <span class="font-semibold">${g}</span><span class="truncate text-muted-foreground">${d}</span>
+    <span class="ml-auto flex items-center gap-1.5">${right}</span></div>`;
+}
+document.getElementById("formRows").innerHTML = rows.map((r) => rowHtml(r, false)).join("");
+document.getElementById("detailRows").innerHTML = rows.filter((r) => r[4]).map((r) => rowHtml(r, true)).join("");
+
+function go(state) {
+  document.querySelectorAll("[data-view]").forEach((v) => v.classList.toggle("on", v.dataset.view === state));
+  document.querySelectorAll(".state").forEach((b) => { const on = b.dataset.go === state; b.classList.toggle("bg-foreground", on); b.classList.toggle("text-white", on); });
+  lucide.createIcons();
+}
+document.addEventListener("click", (e) => { const g = e.target.closest("[data-go]"); if (g) go(g.dataset.go); });
+go("form");
+</script>
+</body>
+</html>
