@@ -47,7 +47,7 @@ c_err()  { printf '\e[31m✖ %s\e[0m\n' "$*" >&2; }
 
 need_root() { [[ $EUID -eq 0 ]] || { c_err "Ejecuta con sudo."; exit 1; }; }
 
-adbc() { adb -s "$SERIAL" "$@"; }
+adbc() { adb -s "$SERIAL" "$@" </dev/null; }
 
 leo_pkg() {
   if [[ -f "$STATE_FILE" ]]; then cat "$STATE_FILE"; return; fi
@@ -199,7 +199,7 @@ launch_leo() {
   local pkg; pkg=$(leo_pkg)
   local comp; comp=$(leo_component "$pkg")
   echo "   Abriendo $comp"
-  if timeout 40 adb -s "$SERIAL" shell am start -W -n "$comp" 2>&1 | tr -d '\r' | tee /dev/stderr | grep -qiE '^Error|Exception'; then
+  if timeout --foreground -k 5 40 adb -s "$SERIAL" shell am start -W -n "$comp" </dev/null 2>&1 | tr -d '\r' | tee /dev/stderr | grep -qiE '^Error|Exception'; then
     c_warn "Android no pudo abrir LEO (ver arriba). Corre: sudo bash $0 diag"
   else
     c_ok "LEO abierto."
