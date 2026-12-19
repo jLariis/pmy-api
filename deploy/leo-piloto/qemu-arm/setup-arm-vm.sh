@@ -134,8 +134,12 @@ boot() {
     -drive if=virtio,format=raw,file="$SEED" \
     -netdev user,id=n0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22,hostfwd=tcp:127.0.0.1:${ADB_PORT}-:5555 \
     -device virtio-net-pci,netdev=n0 \
-    -nographic -serial "file:$QLOG" >/dev/null 2>&1 &
+    -display none -serial "file:$QLOG" >/dev/null 2>"$VM_DIR/qemu-err.log" &
   echo $! > "$PIDF"
+  sleep 3
+  if ! is_running; then
+    c_err "QEMU no se mantuvo encendido. Error:"; cat "$VM_DIR/qemu-err.log"; rm -f "$PIDF"; exit 1
+  fi
   c_ok "VM lanzada (pid $(cat "$PIDF")). Cronometrando el primer arranque…"
 
   local start; start=$(date +%s)
@@ -167,7 +171,21 @@ case "${1:-}" in
   entrar)   exec ssh -i "$SSHKEY" -p "$SSH_PORT" -o StrictHostKeyChecking=no "$VM_USER@127.0.0.1" ;;
   apagar)
     if is_running; then kill "$(cat "$PIDF")" && rm -f "$PIDF" && c_ok "VM apagada."; else c_warn "No estaba encendida."; fi ;;
-  log)      tail -n 40 "$QLOG" 2>/dev/null || c_warn "Sin log todavía ($QLOG)." ;;
+  log)      echo "=== serial ==="; tail -n 40 "$QLOG" 2>/dev/null || c_warn "Sin serial ($QLOG)."
+            echo "=== errores de QEMU ==="; tail -n 20 "$VM_DIR/qemu-err.log" 2>/dev/null || echo "(sin errores)" ;;
+  consola)
+    # Arranca en PRIMER PLANO con la consola en pantalla: ves el arranque en vivo.
+    # Para salir: Ctrl-A y luego X.
+    need_root; is_running && { c_warn "Apágala primero: sudo bash $0 apagar"; exit 1; }
+    find_firmware
+    c_warn "Verás el arranque en vivo. Para salir de QEMU: Ctrl-A, luego X."
+    exec qemu-system-aarch64 -name leo-arm -machine virt -cpu max -smp "$SMP" -m "$MEM" \
+      -drive if=pflash,format=raw,readonly=on,file="$CODE_FW" \
+      -drive if=pflash,format=raw,file="$VARS" \
+      -drive if=virtio,format=qcow2,file="$DISK" \
+      -drive if=virtio,format=raw,file="$SEED" \
+      -netdev user,id=n0,hostfwd=tcp:127.0.0.1:${SSH_PORT}-:22,hostfwd=tcp:127.0.0.1:${ADB_PORT}-:5555 \
+      -device virtio-net-pci,netdev=n0 -nographic ;;
   ""|-h|--help) sed -n '2,20p' "$0" ;;
   *) c_err "Comando desconocido: $1"; sed -n '2,20p' "$0"; exit 1 ;;
 esac
