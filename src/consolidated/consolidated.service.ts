@@ -882,6 +882,7 @@ export class ConsolidatedService {
           trackingNumber: shipment.trackingNumber,
           shipmentStatus: shipment.status,
           commitDateTime: shipment.commitDateTime,
+          receivedAt: (shipment as any).receivedAt ?? null,
           ubication,
           // 🛡️ PROTECCIÓN: Si subsidiary es null, ponemos "SIN SUCURSAL"
           warehouse: shipment.subsidiary?.name ?? 'SIN SUCURSAL', 

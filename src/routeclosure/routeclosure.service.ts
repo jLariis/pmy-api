@@ -1071,6 +1071,7 @@ export class RouteclosureService {
           trackingNumber: s.trackingNumber,
           jd: s.dhlUniqueId || undefined,
           commitDateTime: s.commitDateTime,
+          receivedAt: (s as any).receivedAt ?? null,
           consNumber: s.consNumber,
           isHighValue: s.isHighValue,
           priority: s.priority,

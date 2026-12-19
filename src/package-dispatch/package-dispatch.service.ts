@@ -818,6 +818,7 @@ export class PackageDispatchService {
           shipmentStatus: shipment.status,
 
           commitDateTime: shipment.commitDateTime,
+          receivedAt: (shipment as any).receivedAt ?? null,
           ubication: 'EN RUTA',
 
           unloading: shipment.unloading
@@ -1541,6 +1542,7 @@ export class PackageDispatchService {
           jd: shipment.dhlUniqueId ?? null, // JD (pieza DHL): identificador PRINCIPAL para DHL
           shipmentStatus: shipment.status,
           commitDateTime: shipment.commitDateTime,
+          receivedAt: (shipment as any).receivedAt ?? null,
           ubication,
           warehouse: shipment.subsidiary?.name ?? 'SIN SUCURSAL',
 
@@ -1698,6 +1700,7 @@ export class PackageDispatchService {
           jd: shipment.dhlUniqueId ?? null, // JD (pieza DHL): identificador PRINCIPAL para DHL
           shipmentStatus: shipment.status,
           commitDateTime: shipment.commitDateTime,
+          receivedAt: (shipment as any).receivedAt ?? null,
           ubication,
           warehouse: shipment.subsidiary?.name ?? 'SIN SUCURSAL',
 

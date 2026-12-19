@@ -1,0 +1,577 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Mockup · Inventarios — Contra el anterior (claro) — PMY App</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://unpkg.com/lucide@latest/dist/umd/lucide.min.js"></script>
+<script>
+  // Mismos tokens que styles/globals.css de app-pmy (tema claro).
+  tailwind.config = {
+    theme: {
+      extend: {
+        fontFamily: { sans: ["Inter", "ui-sans-serif", "system-ui"] },
+        colors: {
+          border: "hsl(0 0% 89.8%)", input: "hsl(0 0% 89.8%)", ring: "hsl(0 0% 3.9%)",
+          background: "hsl(0 0% 100%)", foreground: "hsl(20 14.3% 4.1%)",
+          primary: { DEFAULT: "hsl(0 72% 51%)", foreground: "hsl(60 9.1% 97.8%)" },
+          secondary: { DEFAULT: "hsl(39 100% 50%)", foreground: "hsl(24 9.8% 10%)" },
+          muted: { DEFAULT: "hsl(0 0% 96.1%)", foreground: "hsl(0 0% 45.1%)" },
+          card: { DEFAULT: "hsl(0 0% 100%)", foreground: "hsl(0 0% 3.9%)" },
+          sidebar: { DEFAULT: "hsl(30 70% 96%)", foreground: "hsl(26 53% 27%)", primary: "hsl(0 68% 51%)", accent: "hsl(45 100% 56%)", border: "hsl(26 33% 85%)" },
+        },
+        borderRadius: { lg: "0.5rem", md: "calc(0.5rem - 2px)", sm: "calc(0.5rem - 4px)" },
+      },
+    },
+  };
+</script>
+<style>
+  body { font-family: Inter, ui-sans-serif, system-ui; }
+  [data-view]:not(.on) { display: none !important; }
+  i[data-lucide] { display: inline-flex; }
+  .tip { position: relative; }
+  .tip > .tip-body { display: none; position: absolute; z-index: 60; left: 0; top: calc(100% + 6px); width: max-content; max-width: 320px; }
+  .tip:hover > .tip-body { display: block; }
+</style>
+</head>
+<body class="bg-background text-foreground antialiased">
+
+<!-- Barra de estados del mockup -->
+<div class="fixed bottom-4 left-1/2 z-[80] flex -translate-x-1/2 items-center gap-1 rounded-full border bg-white/95 p-1 text-xs shadow-lg backdrop-blur">
+  <span class="px-2 font-semibold text-muted-foreground">MOCKUP</span>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="old">1 · Hoy (confuso)</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="new">2 · Propuesta</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="detCount">3 · Detalle de un conteo</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="detDex">4 · Detalle de un DEX</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="detInv">5 · Detalle: vencimientos</button>
+  <button class="state whitespace-nowrap rounded-full px-3 py-1.5" data-go="others">6 · En otras pantallas</button>
+</div>
+
+<div class="flex min-h-screen">
+  <!-- Sidebar (AppSidebar) -->
+  <aside class="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+    <div class="flex h-16 items-center gap-2.5 px-3 pt-2">
+      <div class="grid size-11 place-items-center rounded-lg bg-sidebar-primary text-white"><i data-lucide="package" class="h-6 w-6"></i></div>
+      <div class="grid leading-tight"><span class="text-sm font-semibold">PMY App</span><span class="text-xs text-muted-foreground">v2.7.0</span></div>
+    </div>
+    <nav class="mt-3 flex-1 space-y-4 overflow-y-auto px-2 text-sm">
+      <div>
+        <p class="px-2 pb-1 text-xs font-medium text-sidebar-foreground/70">Operaciones</p>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="layers-3" class="h-4 w-4"></i>Consolidados</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="package-open" class="h-4 w-4"></i>Desembarques</a>
+        <a class="flex items-center gap-2 rounded-md bg-sidebar-accent/50 px-2 py-1.5 font-medium"><i data-lucide="warehouse" class="h-4 w-4"></i>Inventarios</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="truck" class="h-4 w-4"></i>Salidas a ruta</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="clipboard-check" class="h-4 w-4"></i>Cierres de ruta</a>
+        <a class="flex items-center gap-2 rounded-md px-2 py-1.5"><i data-lucide="undo-2" class="h-4 w-4"></i>Devoluciones</a>
+      </div>
+    </nav>
+    <div class="flex items-center gap-2 border-t border-sidebar-border p-3">
+      <div class="grid h-8 w-8 place-items-center rounded-full bg-sidebar-primary text-xs font-semibold text-white">MV</div>
+      <div class="grid text-xs leading-tight"><span class="font-medium">Marisol Villegas</span><span class="text-muted-foreground">bodega</span></div>
+    </div>
+  </aside>
+
+  <main class="min-w-0 flex-1">
+    <!-- OperationHeader -->
+    <header class="sticky top-0 z-30 border-b border-border/60 bg-background/80 shadow-sm backdrop-blur-md">
+      <div class="flex flex-wrap items-center gap-3 px-4 py-3 md:px-6">
+        <div class="flex min-w-0 flex-1 items-center gap-3">
+          <span class="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-primary to-primary/80 text-primary-foreground shadow-sm ring-1 ring-primary/20"><i data-lucide="package" class="h-5 w-5"></i></span>
+          <div class="min-w-0">
+            <h1 class="truncate text-lg font-semibold tracking-tight">Inventarios</h1>
+            <p class="text-sm text-muted-foreground">Gestiona los inventarios de paquetes.</p>
+          </div>
+        </div>
+        <button class="inline-flex h-9 w-44 items-center justify-between gap-2 rounded-md border bg-background px-3 text-sm font-medium"><span class="inline-flex items-center gap-2"><i data-lucide="store" class="h-4 w-4"></i>Cabo San Lucas</span><i data-lucide="chevrons-up-down" class="h-4 w-4 opacity-50"></i></button>
+        <button class="inline-flex h-9 items-center gap-2 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground"><i data-lucide="plus" class="h-4 w-4"></i>Nuevo inventario</button>
+      </div>
+    </header>
+
+    <div class="space-y-4 px-4 pb-28 pt-4 md:px-6">
+      <!-- Historial -->
+      <section data-view="table" class="on">
+        <div class="mb-3 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <h2 class="text-lg font-semibold">Historial de Inventarios</h2>
+            <p class="text-sm text-muted-foreground">Inventarios de la semana seleccionada</p>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <!-- Ayuda: solo en la propuesta -->
+            <div class="tip" id="helpBtn">
+              <button class="inline-flex h-9 items-center gap-1.5 rounded-md border bg-background px-3 text-sm text-muted-foreground hover:bg-muted"><i data-lucide="circle-help" class="h-4 w-4"></i>¿Cómo se lee?</button>
+              <div class="tip-body !left-auto right-0 rounded-lg border bg-white p-4 text-xs shadow-xl" style="width:360px">
+                <p class="mb-2 text-sm font-semibold">Contra el conteo anterior</p>
+                <ol class="list-decimal space-y-1.5 pl-4 text-muted-foreground">
+                  <li><b class="text-foreground">Base</b>: lo que debía estar en bodega = el último conteo completo del día (Inicial o Final) <b class="text-foreground">+</b> lo que regresó de ruta en los DEX posteriores.</li>
+                  <li><b class="text-foreground">Salieron</b>: de la base, las que ya no se contaron y por qué (DEX, Ruta, POD…).</li>
+                  <li><b class="text-amber-700">Por buscar</b>: salieron pero el sistema dice que siguen en bodega. <b class="text-foreground">Es lo único que requiere acción.</b></li>
+                  <li><b class="text-foreground">Contadas</b>: siguen + nuevas = la columna Paquetes.</li>
+                </ol>
+                <p class="mt-2 border-t pt-2 text-muted-foreground">Los inventarios <b class="text-foreground">DEX</b> solo cuentan lo que regresó de ruta, así que no se comparan contra el Inicial: se revisa que cada paquete tenga su DEX.</p>
+                <p class="mb-1 mt-3 border-t pt-2 text-sm font-semibold">Vencimiento</p>
+                <ul class="space-y-1.5 text-muted-foreground">
+                  <li><span class="inline-flex items-center gap-1 rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-500/30"><i data-lucide="truck" class="h-3 w-3"></i>Llegó vencida</span> nos la dieron <b class="text-foreground">después</b> de su día de vencimiento (no es culpa nuestra).</li>
+                  <li><span class="inline-flex items-center gap-1 rounded-md bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="alarm-clock-off" class="h-3 w-3"></i>Se nos venció</span> llegó a tiempo y se venció mientras la teníamos.</li>
+                  <li><span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset bg-amber-50 text-amber-800 ring-amber-600/30">Vence hoy</span> todavía a tiempo: sale hoy o se vence.</li>
+                </ul>
+                <p class="mt-1.5 text-muted-foreground">Se toma el día (hora Hermosillo) del inventario, no el de hoy: es la foto de ese momento.</p>
+              </div>
+            </div>
+            <div class="relative"><i data-lucide="search" class="absolute left-2.5 top-2.5 h-4 w-4 text-muted-foreground"></i><input class="h-9 w-52 rounded-md border bg-background pl-8 pr-3 text-sm" placeholder="Buscar folio o guía" /></div>
+            <button class="inline-flex h-9 items-center gap-6 rounded-md border bg-background px-3 text-sm">Todos los tipos<i data-lucide="chevron-down" class="h-4 w-4 opacity-50"></i></button>
+            <div class="inline-flex h-9 items-center rounded-md border bg-background text-sm"><button class="px-2"><i data-lucide="chevron-left" class="h-4 w-4"></i></button><span class="inline-flex items-center gap-1.5 border-x px-3"><i data-lucide="calendar" class="h-4 w-4"></i>14-dic – 20-dic</span><button class="px-2"><i data-lucide="chevron-right" class="h-4 w-4"></i></button></div>
+          </div>
+        </div>
+
+        <div class="overflow-hidden rounded-lg border bg-card">
+          <table class="w-full text-sm">
+            <thead class="border-b bg-muted/40 text-left text-[13px] text-muted-foreground">
+              <tr>
+                <th class="px-4 py-3 font-medium">Folio</th>
+                <th class="px-3 py-3 font-medium">Tipo</th>
+                <th class="px-3 py-3 font-medium">Hecho por</th>
+                <th class="px-3 py-3 font-medium">Paquetes</th>
+                <th class="px-3 py-3 text-center font-medium leading-tight">No<br/>incluidas</th>
+                <th class="px-3 py-3 font-medium">Fecha y hora <i data-lucide="arrow-down" class="inline h-3.5 w-3.5"></i></th>
+                <th class="px-3 py-3 font-medium" id="expHead">Vencimiento</th>
+                <th class="px-3 py-3 font-medium" id="cmpHead">Contra el anterior</th>
+                <th class="px-3 py-3 font-medium">Acciones</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y" id="rows"></tbody>
+          </table>
+        </div>
+        <p id="note" class="mt-3 text-xs text-muted-foreground"></p>
+      </section>
+    </div>
+  </main>
+</div>
+
+<!-- Diálogo: detalle de un conteo (Inicial / Final) -->
+<div data-view="detCount" class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-lg border bg-background p-6 shadow-xl">
+    <div class="mb-4 flex items-start justify-between">
+      <div>
+        <h3 class="text-lg font-semibold">Inventario <span class="font-mono">681650564131</span></h3>
+        <p class="text-sm text-muted-foreground">Inicial · 17/12/26, 21:29 · Marisol Villegas · 7 paquetes</p>
+      </div>
+      <button data-go="new" class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="x" class="h-4 w-4"></i></button>
+    </div>
+
+    <!-- La cuenta, de izquierda a derecha -->
+    <p class="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">La cuenta contra el conteo anterior</p>
+    <div class="grid grid-cols-1 items-stretch gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr_auto_1fr]">
+      <div class="rounded-lg border bg-muted/30 p-3">
+        <p class="text-xs text-muted-foreground">Debían estar (base)</p>
+        <p class="text-2xl font-semibold">265</p>
+        <p class="mt-1 text-xs text-muted-foreground">Inicial 13:24 · <b class="text-foreground">245</b><br/>+ regresaron en DEX 13:26 · <b class="text-foreground">20</b></p>
+      </div>
+      <div class="grid place-items-center text-xl text-muted-foreground">−</div>
+      <div class="rounded-lg border p-3">
+        <p class="text-xs text-muted-foreground">Salieron</p>
+        <p class="text-2xl font-semibold">260</p>
+        <p class="mt-1 text-xs text-muted-foreground">tienen un motivo en el sistema, salvo <b class="text-amber-700">1 por buscar</b></p>
+      </div>
+      <div class="grid place-items-center text-xl text-muted-foreground">+</div>
+      <div class="rounded-lg border p-3">
+        <p class="text-xs text-muted-foreground">Nuevas</p>
+        <p class="text-2xl font-semibold">2</p>
+        <p class="mt-1 text-xs text-muted-foreground">no estaban en la base (llegaron después)</p>
+      </div>
+      <div class="grid place-items-center text-xl text-muted-foreground">=</div>
+      <div class="rounded-lg border border-emerald-600/30 bg-emerald-50/60 p-3">
+        <p class="text-xs text-emerald-800">Contadas</p>
+        <p class="text-2xl font-semibold text-emerald-900">7</p>
+        <p class="mt-1 text-xs text-emerald-800">5 siguen + 2 nuevas</p>
+      </div>
+    </div>
+
+    <!-- Filtros por grupo -->
+    <div class="mt-5 flex flex-wrap items-center gap-1.5" id="detTabs"></div>
+
+    <div class="mt-3 overflow-hidden rounded-lg border">
+      <table class="w-full text-sm">
+        <thead class="border-b bg-muted/40 text-left text-[13px] text-muted-foreground">
+          <tr><th class="px-4 py-2.5 font-medium">Guía</th><th class="px-3 py-2.5 font-medium">Destinatario</th><th class="px-3 py-2.5 font-medium">Estatus hoy</th><th class="px-3 py-2.5 font-medium">Último movimiento entre los dos conteos</th></tr>
+        </thead>
+        <tbody class="divide-y" id="detRows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Diálogo: detalle de un DEX -->
+<div data-view="detDex" class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="max-h-[92vh] w-full max-w-4xl overflow-y-auto rounded-lg border bg-background p-6 shadow-xl">
+    <div class="mb-4 flex items-start justify-between">
+      <div>
+        <h3 class="text-lg font-semibold">Inventario <span class="font-mono">391768977675</span></h3>
+        <p class="text-sm text-muted-foreground">DEX · 17/12/26, 13:26 · Marisol Villegas · 20 paquetes</p>
+      </div>
+      <button data-go="new" class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="x" class="h-4 w-4"></i></button>
+    </div>
+    <div class="mb-4 flex items-start gap-3 rounded-lg border bg-muted/30 px-4 py-3 text-sm">
+      <i data-lucide="info" class="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground"></i>
+      <p class="text-muted-foreground">Un inventario DEX cuenta <b class="text-foreground">solo lo que regresó de ruta</b>. No se compara contra el Inicial de las 13:24 (eso daría 245 "faltantes" que en realidad siguen en bodega). Aquí se revisa que cada paquete que regresó tenga su DEX registrado.</p>
+    </div>
+    <div class="grid grid-cols-1 gap-2 md:grid-cols-[1fr_auto_1fr_auto_1fr]">
+      <div class="rounded-lg border bg-muted/30 p-3"><p class="text-xs text-muted-foreground">Regresaron de ruta</p><p class="text-2xl font-semibold">20</p></div>
+      <div class="grid place-items-center text-xl text-muted-foreground">=</div>
+      <div class="rounded-lg border border-red-600/20 bg-red-50/60 p-3"><p class="text-xs text-red-800">Con DEX</p><p class="text-2xl font-semibold text-red-900">18</p><p class="text-xs text-red-800">todo en orden</p></div>
+      <div class="grid place-items-center text-xl text-muted-foreground">+</div>
+      <div class="rounded-lg border border-amber-600/30 bg-amber-50/70 p-3"><p class="text-xs text-amber-800">Sin DEX · revisar</p><p class="text-2xl font-semibold text-amber-900">2</p><p class="text-xs text-amber-800">regresaron sin excepción capturada</p></div>
+    </div>
+    <div class="mt-5 flex flex-wrap gap-1.5">
+      <button class="inline-flex h-7 items-center gap-1 rounded-md bg-foreground px-2.5 text-xs font-medium text-white">Sin DEX · 2</button>
+      <button class="inline-flex h-7 items-center rounded-md border px-2.5 text-xs">Con DEX · 18</button>
+      <button class="inline-flex h-7 items-center rounded-md border px-2.5 text-xs">Todas · 20</button>
+    </div>
+    <div class="mt-3 overflow-hidden rounded-lg border">
+      <table class="w-full text-sm">
+        <thead class="border-b bg-muted/40 text-left text-[13px] text-muted-foreground"><tr><th class="px-4 py-2.5 font-medium">Guía</th><th class="px-3 py-2.5 font-medium">Destinatario</th><th class="px-3 py-2.5 font-medium">Estatus hoy</th><th class="px-3 py-2.5 font-medium">Qué hacer</th></tr></thead>
+        <tbody class="divide-y">
+          <tr><td class="px-4 py-3 font-mono">870341129955</td><td class="px-3 py-3">Hotel Mar de Cortés</td><td class="px-3 py-3"><span class="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20">En ruta</span></td><td class="px-3 py-3 text-xs text-muted-foreground">Sigue "En ruta" desde 09:10. Captura el DEX con el chofer (ruta CSL-04).</td></tr>
+          <tr><td class="px-4 py-3 font-mono">870341130612</td><td class="px-3 py-3">Laura Higuera</td><td class="px-3 py-3"><span class="rounded-md bg-violet-50 px-2 py-0.5 text-xs font-medium text-violet-700 ring-1 ring-inset ring-violet-600/20">En ruta</span></td><td class="px-3 py-3 text-xs text-muted-foreground">Sigue "En ruta" desde 09:10. Captura el DEX con el chofer (ruta CSL-02).</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Diálogo: detalle del inventario (ojo) con vencimientos -->
+<div data-view="detInv" class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="max-h-[92vh] w-full max-w-6xl overflow-y-auto rounded-lg border bg-background p-6 shadow-xl">
+    <div class="mb-4 flex items-start justify-between">
+      <div>
+        <h3 class="text-lg font-semibold">Inventario <span class="font-mono">390421779479</span></h3>
+        <p class="text-sm text-muted-foreground">Inicial · 17/12/26, 13:24 · Marisol Villegas · 245 paquetes · 19 no incluidas</p>
+      </div>
+      <div class="flex items-center gap-2">
+        <div class="inline-flex rounded-md border p-0.5 text-xs">
+          <button class="rounded px-2.5 py-1 bg-foreground text-white">Paquetes</button>
+          <button data-go="detCount" class="rounded px-2.5 py-1 text-muted-foreground">Contra el anterior</button>
+        </div>
+        <button data-go="new" class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="x" class="h-4 w-4"></i></button>
+      </div>
+    </div>
+
+    <p class="mb-2 text-xs font-medium uppercase tracking-wide text-muted-foreground">Vencimiento al momento del inventario (17/12 13:24)</p>
+    <div class="grid grid-cols-2 gap-2 md:grid-cols-4">
+      <div class="rounded-lg border border-slate-400/40 bg-slate-50 p-3">
+        <p class="flex items-center gap-1 text-xs text-slate-700"><i data-lucide="truck" class="h-3.5 w-3.5"></i>Llegaron vencidas</p>
+        <p class="text-2xl font-semibold text-slate-900">4</p>
+        <p class="text-xs text-slate-600">nos las dieron después de su vencimiento · <b>responsable: FedEx/DHL</b></p>
+      </div>
+      <div class="rounded-lg border border-red-600/30 bg-red-50 p-3">
+        <p class="flex items-center gap-1 text-xs text-red-800"><i data-lucide="alarm-clock-off" class="h-3.5 w-3.5"></i>Se nos vencieron</p>
+        <p class="text-2xl font-semibold text-red-900">2</p>
+        <p class="text-xs text-red-800">llegaron a tiempo y siguen aquí vencidas · <b>responsable: nosotros</b></p>
+      </div>
+      <div class="rounded-lg border border-amber-600/30 bg-amber-50 p-3">
+        <p class="text-xs text-amber-800">Vencen hoy</p>
+        <p class="text-2xl font-semibold text-amber-900">31</p>
+        <p class="text-xs text-amber-800">salen hoy o mañana serán "se nos venció"</p>
+      </div>
+      <div class="rounded-lg border p-3">
+        <p class="text-xs text-muted-foreground">A tiempo</p>
+        <p class="text-2xl font-semibold">208</p>
+        <p class="text-xs text-muted-foreground">vencen mañana o después</p>
+      </div>
+    </div>
+
+    <div class="mt-5 flex flex-wrap items-center gap-1.5" id="invTabs"></div>
+
+    <div class="mt-3 overflow-hidden rounded-lg border">
+      <table class="w-full text-sm">
+        <thead class="border-b bg-muted/40 text-left text-[13px] text-muted-foreground">
+          <tr>
+            <th class="px-4 py-2.5 font-medium">Guía</th>
+            <th class="px-3 py-2.5 font-medium">Destinatario</th>
+            <th class="px-3 py-2.5 font-medium">CP</th>
+            <th class="px-3 py-2.5 font-medium">Nos la dieron</th>
+            <th class="px-3 py-2.5 font-medium">Vence</th>
+            <th class="px-3 py-2.5 font-medium">Vencimiento</th>
+            <th class="px-3 py-2.5 font-medium">Estatus hoy</th>
+          </tr>
+        </thead>
+        <tbody class="divide-y" id="invRows"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<!-- Mismo sello en otras pantallas -->
+<div data-view="others" class="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4">
+  <div class="max-h-[92vh] w-full max-w-5xl overflow-y-auto rounded-lg border bg-background p-6 shadow-xl">
+    <div class="mb-1 flex items-start justify-between">
+      <h3 class="text-lg font-semibold">El mismo sello de vencimiento en toda la app</h3>
+      <button data-go="new" class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="x" class="h-4 w-4"></i></button>
+    </div>
+    <p class="mb-4 text-sm text-muted-foreground">Un solo componente y una sola regla (backend): donde hoy se ve "Vence dd/mm", se agrega el sello. Muestras:</p>
+
+    <div class="grid gap-3 md:grid-cols-2">
+      <div class="rounded-lg border">
+        <p class="border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">Desembarques · paquete escaneado</p>
+        <div class="flex items-center justify-between gap-3 px-3 py-3 text-sm">
+          <div><p class="font-mono">870341220187</p><p class="text-xs text-muted-foreground">Vence 17/12 · lo recibimos hoy 18/12 09:12</p></div>
+          <span id="s1"></span>
+        </div>
+        <p class="px-3 pb-3 text-xs text-muted-foreground">Se marca al escanear: queda constancia de que llegó vencido.</p>
+      </div>
+      <div class="rounded-lg border">
+        <p class="border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">Salidas a ruta · paquetes de la salida</p>
+        <div class="divide-y text-sm">
+          <div class="flex items-center justify-between gap-3 px-3 py-2.5"><div><p class="font-mono">870341003377</p><p class="text-xs text-muted-foreground">Vence 17/12 · recibido 15/12</p></div><span id="s2"></span></div>
+          <div class="flex items-center justify-between gap-3 px-3 py-2.5"><div><p class="font-mono">870341003389</p><p class="text-xs text-muted-foreground">Vence 19/12 · recibido 16/12</p></div><span id="s3"></span></div>
+        </div>
+      </div>
+      <div class="rounded-lg border">
+        <p class="border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">Envíos · detalle de una guía</p>
+        <div class="space-y-2 px-3 py-3 text-sm">
+          <div class="flex justify-between"><span class="text-muted-foreground">Nos la dieron</span><span>15/12/26 08:40 · <span class="text-muted-foreground">Desembarque D-8812</span></span></div>
+          <div class="flex justify-between"><span class="text-muted-foreground">Vencía</span><span>16/12/26 18:00</span></div>
+          <div class="flex justify-between"><span class="text-muted-foreground">Entregada</span><span>17/12/26 12:05</span></div>
+          <div class="flex justify-between"><span class="text-muted-foreground">Vencimiento</span><span id="s4"></span></div>
+        </div>
+      </div>
+      <div class="rounded-lg border">
+        <p class="border-b bg-muted/40 px-3 py-2 text-xs font-medium text-muted-foreground">Dónde aparece</p>
+        <ul class="space-y-1 px-3 py-3 text-sm text-muted-foreground">
+          <li>• Inventarios: columna en el historial, detalle y Excel</li>
+          <li>• Desembarques: al escanear y en el reporte</li>
+          <li>• Salidas a ruta y Cierres de ruta</li>
+          <li>• Envíos: detalle de la guía y filtro "Llegó vencida / Se nos venció"</li>
+          <li>• Consolidados: cuántas llegaron vencidas por consolidado</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// Sello de vencimiento: quién es responsable.
+const EXP = {
+  llego: (t) => `<span title="${t || ""}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-700 ring-1 ring-inset ring-slate-500/30"><i data-lucide="truck" class="h-3 w-3"></i>Llegó vencida</span>`,
+  nos: (t) => `<span title="${t || ""}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="alarm-clock-off" class="h-3 w-3"></i>Se nos venció</span>`,
+  tarde: (t) => `<span title="${t || ""}" class="inline-flex items-center gap-1 whitespace-nowrap rounded-md bg-red-600 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="alarm-clock-off" class="h-3 w-3"></i>Se nos venció · entregada 1 día tarde</span>`,
+  hoy: () => `<span class="inline-flex items-center whitespace-nowrap rounded-md bg-amber-50 px-1.5 py-0.5 text-[11px] font-medium text-amber-800 ring-1 ring-inset ring-amber-600/30">Vence hoy</span>`,
+  ok: () => `<span class="text-[11px] text-muted-foreground">A tiempo</span>`,
+};
+const B = {
+  sinMovimiento: { label: "Sin movimiento", cls: "bg-amber-50 text-amber-800 ring-amber-600/30" },
+  bodega:        { label: "Bodega",         cls: "bg-sky-50 text-sky-700 ring-sky-600/20" },
+  dex:           { label: "DEX",            cls: "bg-red-50 text-red-700 ring-red-600/20" },
+  ruta:          { label: "Ruta",           cls: "bg-violet-50 text-violet-700 ring-violet-600/20" },
+  pod:           { label: "POD",            cls: "bg-emerald-50 text-emerald-700 ring-emerald-600/20" },
+  otros:         { label: "Otros",          cls: "bg-gray-50 text-gray-700 ring-gray-500/20" },
+};
+const BAR = { siguen: "#d4d4d4", sinMovimiento: "#f59e0b", bodega: "#0ea5e9", dex: "#ef4444", ruta: "#8b5cf6", pod: "#10b981", otros: "#9ca3af" };
+const pill = (k, n, extra = "") => `<span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${B[k].cls} ${extra}">${n} ${B[k].label}</span>`;
+
+// Datos de la semana (Cabo San Lucas). `old` = cómo se ve hoy (compara contra el inventario anterior, sea del tipo que sea).
+const rows = [
+  { folio: "681650564131", tipo: "Inicial", paq: 7, noInc: null, fecha: "17/12/26, 21:29",
+    old: { counts: { sinMovimiento: 1, dex: 2, otros: 17 }, appeared: 7 },
+    cmp: { kind: "count", base: [["Inicial", "13:24", 245], ["DEX", "13:26", 20]], kept: 5, appeared: 2,
+           gone: { sinMovimiento: 1, bodega: 0, dex: 12, ruta: 190, pod: 55, otros: 2 } } },
+  { folio: "391768977675", tipo: "DEX", paq: 20, noInc: 2, fecha: "17/12/26, 13:26",
+    old: { counts: { sinMovimiento: 120, dex: 10, ruta: 83, pod: 30, otros: 2 }, appeared: 20 },
+    cmp: { kind: "dex", conDex: 18, sinDex: 2 } },
+  { folio: "390421779479", tipo: "Inicial", paq: 245, noInc: 19, fecha: "17/12/26, 13:24",
+    old: "none", cmp: { kind: "first" } },
+  { folio: "800367952303", tipo: "Inicial", paq: 500, noInc: 26, fecha: "16/12/26, 21:00",
+    old: "clean",
+    cmp: { kind: "count", base: [["Inicial", "12:23", 198]], kept: 198, appeared: 302,
+           gone: { sinMovimiento: 0, bodega: 0, dex: 0, ruta: 0, pod: 0, otros: 0 } } },
+  { folio: "490132716008", tipo: "Inicial", paq: 198, noInc: null, fecha: "16/12/26, 12:23",
+    old: "none", cmp: { kind: "first" } },
+  { folio: "871499351095", tipo: "Final", paq: 288, noInc: 18, fecha: "15/12/26, 19:12",
+    old: "clean",
+    cmp: { kind: "count", base: [["Inicial", "08:10", 310], ["DEX", "12:42", 44]], kept: 250, appeared: 38,
+           gone: { sinMovimiento: 0, bodega: 0, dex: 6, ruta: 70, pod: 28, otros: 0 } } },
+  { folio: "637549637820", tipo: "DEX", paq: 44, noInc: 2, fecha: "15/12/26, 12:42",
+    old: { counts: { sinMovimiento: 8, dex: 4, ruta: 13, pod: 76, otros: 10 }, appeared: 44 },
+    cmp: { kind: "dex", conDex: 44, sinDex: 0 } },
+  { folio: "308812440916", tipo: "Inicial", paq: 310, noInc: 11, fecha: "15/12/26, 08:10",
+    old: "none", cmp: { kind: "first" } },
+];
+
+// Vencimiento por inventario: [llegaron vencidas, se nos vencieron, vencen hoy]
+const EXP_BY_ROW = [[0, 1, 2], [1, 3, 0], [4, 2, 31], [9, 0, 58], [2, 1, 22], [3, 5, 0], [0, 6, 0], [5, 0, 40]];
+rows.forEach((r, i) => (r.exp = EXP_BY_ROW[i]));
+
+function expCell(r) {
+  const [lleg, nos, hoy] = r.exp;
+  if (!lleg && !nos && !hoy) return `<span class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><i data-lucide="circle-check" class="h-3.5 w-3.5"></i>Ninguna vencida</span>`;
+  const n = (k, v, t) => `<div class="flex items-center gap-1.5">${EXP[k](t)}<span class="font-mono text-xs font-semibold">${v}</span></div>`;
+  return `<button data-go="detInv" class="-m-1 flex flex-col items-start gap-1 rounded-md p-1 text-left hover:bg-muted/60">
+    ${nos ? n("nos", nos, "Llegaron a tiempo y se vencieron con nosotros") : ""}
+    ${lleg ? n("llego", lleg, "Nos las dieron ya vencidas") : ""}
+    ${hoy ? n("hoy", hoy) : ""}
+  </button>`;
+}
+
+function oldCell(r) {
+  if (r.old === "none") return `<span class="text-xs text-muted-foreground">Sin inventario antes ese día</span>`;
+  if (r.old === "clean") return `<span class="inline-flex items-center gap-1 text-xs font-medium text-emerald-700"><i data-lucide="circle-check" class="h-3.5 w-3.5"></i>Todo cuadra</span>`;
+  const p = Object.entries(r.old.counts).map(([k, n]) => pill(k, n)).join(" ");
+  return `<div class="flex flex-wrap items-center gap-1">${p}<span class="text-[11px] text-muted-foreground">· ${r.old.appeared} nuevas</span></div>`;
+}
+
+function newCell(r) {
+  const c = r.cmp;
+  if (c.kind === "first") {
+    return `<div class="text-xs text-muted-foreground"><span class="font-medium text-foreground">Primer conteo del día</span><br/>Es la base de los siguientes.</div>`;
+  }
+  if (c.kind === "dex") {
+    const ok = c.sinDex === 0;
+    return `<button data-go="detDex" class="block w-full rounded-md p-1 -m-1 text-left hover:bg-muted/60">
+      <div class="text-[11px] text-muted-foreground">Regreso de ruta · <b class="text-foreground">no se compara</b> con el Inicial</div>
+      <div class="mt-1 flex flex-wrap items-center gap-1">
+        ${ok ? `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="circle-check" class="h-3 w-3"></i>Todas con DEX</span>`
+             : `<span class="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="triangle-alert" class="h-3 w-3"></i>${c.sinDex} sin DEX · revisar</span>`}
+        <span class="inline-flex items-center rounded-md px-1.5 py-0.5 text-[11px] font-medium ring-1 ring-inset ${B.dex.cls}">${c.conDex} con DEX</span>
+      </div>
+      <div class="mt-1 text-[11px] text-muted-foreground">${c.conDex} + ${c.sinDex} = <b class="text-foreground">${r.paq}</b> contadas</div>
+    </button>`;
+  }
+  // Conteo completo
+  const baseTotal = c.base.reduce((s, b) => s + b[2], 0);
+  const goneTotal = Object.values(c.gone).reduce((s, n) => s + n, 0);
+  const buscar = c.gone.sinMovimiento + c.gone.bodega;
+  const baseTxt = c.base.map(([t, h, n], i) => `${i ? "+ " : ""}<b class="text-foreground">${t} ${h}</b> ${n}`).join(" ") + (c.base.length > 1 ? ` = <b class="text-foreground">${baseTotal}</b>` : "");
+  const seg = [["siguen", c.kept], ...Object.entries(c.gone)].filter(([, n]) => n > 0)
+    .map(([k, n]) => `<span style="width:${(n / baseTotal) * 100}%;background:${BAR[k]}" class="block h-full"></span>`).join("");
+  const reasons = ["dex", "ruta", "pod", "otros"].filter((k) => c.gone[k] > 0).map((k) => pill(k, c.gone[k])).join(" ");
+  const head = buscar > 0
+    ? `<span class="inline-flex items-center gap-1 rounded-md bg-amber-500 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="triangle-alert" class="h-3 w-3"></i>${buscar} por buscar</span>`
+    : `<span class="inline-flex items-center gap-1 rounded-md bg-emerald-600 px-1.5 py-0.5 text-[11px] font-semibold text-white"><i data-lucide="circle-check" class="h-3 w-3"></i>Todo cuadra</span>`;
+  return `<button data-go="detCount" class="block w-full rounded-md p-1 -m-1 text-left hover:bg-muted/60">
+    <div class="text-[11px] text-muted-foreground">Base: ${baseTxt}</div>
+    <div class="mt-1 flex h-1.5 w-full max-w-[340px] overflow-hidden rounded-full bg-muted">${seg}</div>
+    <div class="mt-1.5 flex flex-wrap items-center gap-1">${head}${goneTotal - buscar > 0 ? `<span class="ml-1 text-[11px] text-muted-foreground">Salieron ${goneTotal}:</span> ${reasons}` : ""}</div>
+    <div class="mt-1 text-[11px] text-muted-foreground">${c.kept} siguen + ${c.appeared} nuevas = <b class="text-foreground">${r.paq}</b> contadas</div>
+  </button>`;
+}
+
+const actions = `<div class="flex items-center gap-1">
+  <button class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="eye" class="h-4 w-4"></i></button>
+  <button class="grid h-8 w-8 place-items-center rounded-md text-emerald-600 hover:bg-muted"><i data-lucide="message-circle" class="h-4 w-4"></i></button>
+  <button class="grid h-8 w-8 place-items-center rounded-md hover:bg-muted"><i data-lucide="forward" class="h-4 w-4"></i></button>
+  <button class="grid h-8 w-8 place-items-center rounded-md bg-emerald-800 text-white"><i data-lucide="sheet" class="h-4 w-4"></i></button></div>`;
+
+function render(mode) {
+  const neu = mode !== "old";
+  document.getElementById("cmpHead").textContent = neu ? "Contra el conteo anterior" : "Contra el anterior";
+  document.getElementById("helpBtn").style.display = neu ? "" : "none";
+  document.getElementById("expHead").style.display = neu ? "" : "none";
+  document.getElementById("note").innerHTML = neu
+    ? "Propuesta: la base es el último <b>conteo completo</b> (Inicial/Final) + lo que regresó en DEX; los DEX se revisan aparte. Toca una celda para ver el detalle. Datos ilustrativos."
+    : "Hoy: cada renglón se compara contra el inventario anterior, <b>sea del tipo que sea</b>. El DEX de 20 resta contra el Inicial de 245 → \"120 Sin movimiento\" falsos.";
+  document.getElementById("rows").innerHTML = rows.map((r) => `
+    <tr class="${neu ? "align-top" : ""}">
+      <td class="px-4 py-3.5 font-mono text-[13px]">${r.folio}</td>
+      <td class="px-3 py-3.5">${neu && r.tipo === "DEX" ? `<span class="rounded-md bg-red-50 px-1.5 py-0.5 text-xs font-medium text-red-700 ring-1 ring-inset ring-red-600/20">DEX</span>` : r.tipo}</td>
+      <td class="px-3 py-3.5">Marisol Villegas</td>
+      <td class="px-3 py-3.5 font-mono text-[13px]">${r.paq}</td>
+      <td class="px-3 py-3.5 text-center font-mono text-[13px] ${r.noInc ? "text-red-600" : ""}">${r.noInc ?? "—"}</td>
+      <td class="whitespace-nowrap px-3 py-3.5 font-medium">${r.fecha}</td>
+      ${neu ? `<td class="px-3 py-3 min-w-[150px]">${expCell(r)}</td>` : ""}
+      <td class="px-3 py-3 min-w-[330px]">${neu ? newCell(r) : oldCell(r)}</td>
+      <td class="px-3 py-3.5">${actions}</td>
+    </tr>`).join("");
+  lucide.createIcons();
+}
+
+// Detalle del conteo 681650564131
+const tabs = [
+  ["buscar", "Por buscar", 1, "bg-amber-500 text-white"], ["dex", "DEX", 12], ["ruta", "Ruta", 190], ["pod", "POD", 55], ["otros", "Otros", 2], ["nuevas", "Nuevas", 2], ["siguen", "Siguen", 5],
+];
+const detData = {
+  buscar: [["870340998812", "Restaurante La Lupita", "En bodega", "Sin movimiento entre 13:24 y 21:29 — búscala en bodega"]],
+  dex: [["870341002291", "Carlos Ojeda", "Cliente ausente (08)", "17/12 15:40 · DEX 08 · Cliente ausente"], ["870341002304", "Villa del Arco", "Dirección incorrecta (03)", "17/12 16:05 · DEX 03"]],
+  ruta: [["870341003377", "Ana Lucía Peralta", "En ruta", "17/12 14:02 · Salida a ruta CSL-03"], ["870341003389", "Ferretería El Cabo", "En ruta", "17/12 14:02 · Salida a ruta CSL-03"]],
+  pod: [["870341004410", "María Soto", "Entregado", "17/12 17:22 · Entregado"]],
+  otros: [["870341005521", "Grupo Pedregal", "Devuelto a FedEx", "17/12 18:00 · Devuelto a FedEx"]],
+  nuevas: [["870341117730", "Jorge Amador", "En bodega", "Llegó 17/12 19:45 · Desembarque"]],
+  siguen: [["870341006632", "Rosa Valdez", "En bodega", "Contada en los dos conteos"]],
+};
+let detTab = "buscar";
+function renderDet() {
+  document.getElementById("detTabs").innerHTML = tabs.map(([k, l, n, hot]) => {
+    const on = k === detTab;
+    return `<button data-tab="${k}" class="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium ${on ? "bg-foreground text-white" : hot ? hot : "border"}">${l} · ${n}</button>`;
+  }).join("") + `<span class="ml-auto text-xs text-muted-foreground">"Salieron" = Por buscar + DEX + Ruta + POD + Otros = 260</span>`;
+  document.getElementById("detRows").innerHTML = detData[detTab].map(([g, d, s, m]) =>
+    `<tr><td class="px-4 py-3 font-mono">${g}</td><td class="px-3 py-3">${d}</td><td class="px-3 py-3">${s}</td><td class="px-3 py-3 text-xs text-muted-foreground">${m}</td></tr>`).join("");
+}
+
+// Detalle del inventario 390421779479 (paquetes con vencimiento)
+const invTabs = [["todas", "Todas", 245], ["nos", "Se nos vencieron", 2, "bg-red-600 text-white"], ["llego", "Llegaron vencidas", 4], ["hoy", "Vencen hoy", 31], ["ok", "A tiempo", 208]];
+const invData = [
+  ["870340871120", "Hotel Esperanza", "23410", "14/12 10:05", "Desembarque", "16/12 18:00", "nos", "En bodega"],
+  ["870340871244", "Pedro Galindo", "23455", "15/12 08:40", "Desembarque", "16/12 18:00", "nos", "DEX 08 · Cliente ausente"],
+  ["870340902231", "Farmacia San Lucas", "23473", "17/12 09:30", "Desembarque", "16/12 18:00", "llego", "En bodega"],
+  ["870340902244", "Ana Murillo", "23410", "17/12 09:30", "Desembarque", "15/12 18:00", "llego", "En bodega"],
+  ["JD014600009912", "Casa Dorada", "23450", "17/12 09:30", "Consolidado (sin desembarque)", "16/12 23:59", "llego", "En bodega"],
+  ["870340902300", "Luis Arce", "23427", "17/12 09:30", "Desembarque", "16/12 18:00", "llego", "En bodega"],
+  ["870340931115", "Restaurante Tres Mares", "23410", "16/12 08:55", "Desembarque", "17/12 18:00", "hoy", "En ruta"],
+  ["870340931127", "Gabriela Ruiz", "23455", "16/12 08:55", "Desembarque", "17/12 18:00", "hoy", "En bodega"],
+  ["870340955019", "Oficinas Pedregal", "23453", "17/12 09:30", "Desembarque", "19/12 18:00", "ok", "En bodega"],
+];
+let invTab = "todas";
+function renderInv() {
+  document.getElementById("invTabs").innerHTML = invTabs.map(([k, l, n, hot]) => {
+    const on = k === invTab;
+    return `<button data-itab="${k}" class="inline-flex h-7 items-center rounded-md px-2.5 text-xs font-medium ${on ? "bg-foreground text-white" : hot || "border"}">${l} · ${n}</button>`;
+  }).join("") + `<span class="ml-auto text-xs text-muted-foreground">Orden: se nos vencieron → llegaron vencidas → vencen hoy</span>`;
+  const list = invData.filter((d) => invTab === "todas" || d[6] === invTab);
+  document.getElementById("invRows").innerHTML = list.map(([g, d, cp, rec, src, ven, k, st]) => `
+    <tr class="${k === "nos" ? "bg-red-50/40" : ""}">
+      <td class="px-4 py-3 font-mono text-[13px]">${g}</td>
+      <td class="px-3 py-3">${d}</td>
+      <td class="px-3 py-3 font-mono text-[13px]">${cp}</td>
+      <td class="px-3 py-3"><div>${rec}</div><div class="text-[11px] text-muted-foreground">${src}</div></td>
+      <td class="px-3 py-3 ${k === "nos" || k === "llego" ? "font-medium text-red-700" : ""}">${ven}</td>
+      <td class="px-3 py-3">${EXP[k]()}</td>
+      <td class="px-3 py-3 text-xs">${st}</td>
+    </tr>`).join("");
+  lucide.createIcons();
+}
+
+function go(state) {
+  document.querySelectorAll(".state").forEach((b) => {
+    const on = b.dataset.go === state || (b.dataset.go === "new" && false);
+    b.classList.toggle("bg-foreground", on);
+    b.classList.toggle("text-white", on);
+  });
+  render(state === "old" ? "old" : "new");
+  document.querySelector('[data-view="detCount"]').classList.toggle("on", state === "detCount");
+  document.querySelector('[data-view="detDex"]').classList.toggle("on", state === "detDex");
+  if (state === "detCount") renderDet();
+  document.querySelector('[data-view="detInv"]').classList.toggle("on", state === "detInv");
+  document.querySelector('[data-view="others"]').classList.toggle("on", state === "others");
+  if (state === "detInv") renderInv();
+  if (state === "others") {
+    document.getElementById("s1").innerHTML = EXP.llego();
+    document.getElementById("s2").innerHTML = EXP.nos();
+    document.getElementById("s3").innerHTML = EXP.ok();
+    document.getElementById("s4").innerHTML = EXP.tarde();
+  }
+  lucide.createIcons();
+}
+document.addEventListener("click", (e) => {
+  const it = e.target.closest("[data-itab]");
+  if (it) { invTab = it.dataset.itab; renderInv(); return; }
+  const t = e.target.closest("[data-tab]");
+  if (t) { detTab = t.dataset.tab; renderDet(); return; }
+  const g = e.target.closest("[data-go]");
+  if (g) go(g.dataset.go);
+});
+go("new");
+</script>
+</body>
+</html>

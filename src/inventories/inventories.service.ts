@@ -22,7 +22,10 @@ import { buildMissingScanReport, MISSING_SCAN_REPORT_WINDOW, missingScanWhere } 
 import { INVENTORY_STATUS_SOURCE, realMovementSql } from 'src/common/inventory-movement.util';
 import { buildCcList, escapeHtml, pickCriticalPackages } from './inventory-critical.util';
 import { canAccessSubsidiary, foreignTrackings } from './inventory-scope.util';
+import { expiryOrigin, ExpirySummary, markReceivedSql, summarizeExpiry } from 'src/common/expiry-origin.util';
+import { inventoryStatusAction, mergeStatusSummary, planInventoryStatus } from './inventory-bodega.util';
 import {
+  DEX_STATUSES,
   diffInventories,
   emptyGoneCounts,
   inventoryGoneBucket,
@@ -147,30 +150,32 @@ export class InventoriesService {
       const now = new Date();
       //const utcDate = fromZonedTime(now, 'America/Hermosillo');
 
-      // 4. Generar historial para cada paquete (Bulk History)
-      const historyRecords: ShipmentStatus[] = [];
+      // 4. Lo contado ESTÁ en bodega: pasa a "En bodega" (regla 2026-12-18), salvo las que el
+      //    sistema da por terminadas (conflicto, no se tocan) y las que ya se movieron después
+      //    del conteo (inventario guardado tarde: no se corrige lo que ya siguió su camino).
+      const movedAfterS = await this.realMovementAfter(queryRunner, 'shipmentId', shipmentsToSave, savedInventory.inventoryDate);
+      const movedAfterC = await this.realMovementAfter(queryRunner, 'chargeShipmentId', chargeShipmentsToSave, savedInventory.inventoryDate);
+      const planS = planInventoryStatus(shipmentsToSave, movedAfterS);
+      const planC = planInventoryStatus(chargeShipmentsToSave, movedAfterC);
+      const toBodega = new Set<string>([...planS.toBodega, ...planC.toBodega].map((p) => String(p.id)));
 
-      // Historial para Shipments normales
-      shipmentsToSave.forEach(s => {
+      // Historial: un renglón por paquete, marcado como inventario (no es movimiento: no quita el
+      // LD). La nota conserva "confirmado en inventario físico" para los lectores por nota.
+      const historyRecords: ShipmentStatus[] = [];
+      const historyFor = (p: Shipment | ChargeShipment, f2: boolean, rel: 'shipment' | 'chargeShipment') => {
+        const corrected = toBodega.has(String(p.id));
         historyRecords.push(queryRunner.manager.create(ShipmentStatus, {
-          status: s.status, // Mantenemos su status actual (probablemente EN_BODEGA)
-          notes: `Paquete confirmado en inventario físico (Folio Inv: ${savedInventory.id}) en ${subsidiaryObj.name}`,
+          status: corrected ? ShipmentStatusType.EN_BODEGA : p.status,
+          notes:
+            `Paquete${f2 ? ' F2' : ''} confirmado en inventario físico (Folio Inv: ${savedInventory.id}) en ${subsidiaryObj.name}` +
+            (corrected ? ` · pasa a En bodega (estaba: ${p.status})` : ''),
           timestamp: now,
           source: INVENTORY_STATUS_SOURCE, // no es movimiento (ver inventory-movement.util)
-          shipment: s
+          [rel]: p,
         }));
-      });
-
-      // Historial para ChargeShipments (F2)
-      chargeShipmentsToSave.forEach(cs => {
-        historyRecords.push(queryRunner.manager.create(ShipmentStatus, {
-          status: cs.status,
-          notes: `Paquete F2 confirmado en inventario físico (Folio Inv: ${savedInventory.id}) en ${subsidiaryObj.name}`,
-          timestamp: now,
-          source: INVENTORY_STATUS_SOURCE,
-          chargeShipment: cs
-        }));
-      });
+      };
+      shipmentsToSave.forEach((s) => historyFor(s, false, 'shipment'));
+      chargeShipmentsToSave.forEach((cs) => historyFor(cs, true, 'chargeShipment'));
 
       // Guardado masivo de historiales
       if (historyRecords.length > 0) {
@@ -197,11 +202,34 @@ export class InventoriesService {
         this.logger.warn(`No se guardó el estatus al inventario (¿falta la migración 122?): ${e?.message}`);
       }
 
+      // Ya con la foto tomada (statusAtInventory = lo que decía el sistema), se corrige el estatus.
+      if (planS.toBodega.length) {
+        await queryRunner.manager.update(Shipment, { id: In(planS.toBodega.map((p) => p.id)) }, { status: ShipmentStatusType.EN_BODEGA });
+      }
+      if (planC.toBodega.length) {
+        await queryRunner.manager.update(ChargeShipment, { id: In(planC.toBodega.map((p) => p.id)) }, { status: ShipmentStatusType.EN_BODEGA });
+      }
+      for (const p of [...planS.toBodega, ...planC.toBodega]) p.status = ShipmentStatusType.EN_BODEGA; // el correo usa estos
+      const statusSummary = mergeStatusSummary(planS.summary, planC.summary);
+
+      // Si nunca se desembarcó, el primer inventario que lo cuenta es cuando "nos lo dieron".
+      for (const [table, list] of [['shipment', shipmentsToSave], ['charge_shipment', chargeShipmentsToSave]] as const) {
+        if (!list.length) continue;
+        await queryRunner.query(markReceivedSql(table, list.length), [
+          savedInventory.inventoryDate,
+          'inventario',
+          ...list.map((p: any) => p.id),
+        ]);
+      }
+
       // 5. Confirmar transacción
       await queryRunner.commitTransaction();
       
-      this.logger.log(`Inventario guardado. ID: ${savedInventory.id}. Sucursal: ${subsidiaryObj.name}`);
-      return savedInventory;
+      this.logger.log(
+        `Inventario guardado. ID: ${savedInventory.id}. Sucursal: ${subsidiaryObj.name}. ` +
+          `A En bodega: ${statusSummary.corrected}, conflictos: ${statusSummary.conflicts}, movidas después: ${statusSummary.skippedLater}`,
+      );
+      return Object.assign(savedInventory, { statusSummary });
 
     } catch (error) {
       // Si algo falla, rollback de todo el inventario e historiales
@@ -211,6 +239,27 @@ export class InventoriesService {
     } finally {
       await queryRunner.release();
     }
+  }
+
+  /** Ids con algún movimiento REAL (no inventario) posterior al momento del conteo. */
+  private async realMovementAfter(
+    db: { query(sql: string, params?: any[]): Promise<any> },
+    fk: 'shipmentId' | 'chargeShipmentId',
+    pkgs: { id: string }[],
+    after: Date,
+  ): Promise<Set<string>> {
+    const out = new Set<string>();
+    const ids = pkgs.map((p) => p.id);
+    for (let i = 0; i < ids.length; i += 800) {
+      const part = ids.slice(i, i + 800);
+      const rows: any[] = (await db.query(
+        `SELECT DISTINCT ${fk} AS id FROM shipment_status
+          WHERE ${fk} IN (${part.map(() => '?').join(',')}) AND timestamp > ? AND ${realMovementSql()}`,
+        [...part, after],
+      )) ?? [];
+      for (const r of rows) out.add(String(r.id));
+    }
+    return out;
   }
 
   async validatePackage(
@@ -584,9 +633,9 @@ export class InventoriesService {
       .limit(limit)
       .getRawAndEntities();
 
-    // "Contra el anterior": solo para los inventarios de esta página.
+    // "Contra el conteo anterior" y vencimiento: solo para los inventarios de esta página.
     const summaries = await this.compareSummaries(
-      entities.map((inv) => ({ id: inv.id, inventoryDate: inv.inventoryDate, subsidiaryId: inv.subsidiary?.id ?? subsidiaryId })),
+      entities.map((inv) => ({ id: inv.id, inventoryDate: inv.inventoryDate, type: inv.type, subsidiaryId: inv.subsidiary?.id ?? subsidiaryId })),
     );
 
     const data = entities.map((inv) => {
@@ -602,7 +651,8 @@ export class InventoriesService {
         rejectedCount: Array.isArray(rejectedTrackings) ? rejectedTrackings.length : 0,
         createdByName: (r?.createdByName || '').trim() || null,
         matchedByTracking: Number(r?.matchedByTracking || 0) === 1,
-        compareSummary: summaries.get(inv.id) ?? null,
+        compareSummary: summaries.get(inv.id)?.compare ?? null,
+        expirySummary: summaries.get(inv.id)?.expiry ?? null,
       };
     });
 
@@ -615,12 +665,12 @@ export class InventoriesService {
       // Historial: solo lo necesario para contar (sin datos del destinatario ni cobro).
       const [ships, charges] = await Promise.all([
         this.dataSource.query(
-          `SELECT s.id, s.trackingNumber, s.dhlUniqueId, s.status, 0 AS isCharge
+          `SELECT s.id, s.trackingNumber, s.dhlUniqueId, s.status, s.commitDateTime, s.receivedAt, 0 AS isCharge
              FROM inventory_shipment j JOIN shipment s ON s.id = j.shipmentId WHERE j.inventoryId = ?`,
           [inventoryId],
         ),
         this.dataSource.query(
-          `SELECT cs.id, cs.trackingNumber, NULL AS dhlUniqueId, cs.status, 1 AS isCharge
+          `SELECT cs.id, cs.trackingNumber, NULL AS dhlUniqueId, cs.status, cs.commitDateTime, cs.receivedAt, 1 AS isCharge
              FROM inventory_charge_shipments j JOIN charge_shipment cs ON cs.id = j.chargeShipmentId WHERE j.inventoryId = ?`,
           [inventoryId],
         ),
@@ -630,14 +680,14 @@ export class InventoriesService {
     const [ships, charges] = await Promise.all([
       this.dataSource.query(
         `SELECT s.id, s.trackingNumber, s.dhlUniqueId, s.recipientName, s.recipientAddress, s.recipientCity,
-                s.recipientZip, s.commitDateTime, s.status, 0 AS isCharge,
+                s.recipientZip, s.commitDateTime, s.receivedAt, s.receivedSource, s.status, 0 AS isCharge,
                 (SELECT CONCAT(p.type, ' $', p.amount) FROM payment p WHERE p.id = s.paymentId OR p.shipmentId = s.id LIMIT 1) AS paymentLabel
            FROM inventory_shipment j JOIN shipment s ON s.id = j.shipmentId WHERE j.inventoryId = ?`,
         [inventoryId],
       ),
       this.dataSource.query(
         `SELECT cs.id, cs.trackingNumber, NULL AS dhlUniqueId, cs.recipientName, cs.recipientAddress, cs.recipientCity,
-                cs.recipientZip, cs.commitDateTime, cs.status, 1 AS isCharge,
+                cs.recipientZip, cs.commitDateTime, cs.receivedAt, cs.receivedSource, cs.status, 1 AS isCharge,
                 (SELECT CONCAT(p.type, ' $', p.amount) FROM payment p WHERE p.chargeShipmentId = cs.id LIMIT 1) AS paymentLabel
            FROM inventory_charge_shipments j JOIN charge_shipment cs ON cs.id = j.chargeShipmentId WHERE j.inventoryId = ?`,
         [inventoryId],
@@ -679,36 +729,68 @@ export class InventoriesService {
     return out;
   }
 
-  /** Inventario anterior de la misma sucursal el mismo día (hora Hermosillo), o null. */
-  private async previousSameDay(inv: { id: string; inventoryDate: Date; subsidiaryId?: string | null }) {
+  /** Inicio (UTC) del día de negocio (Hermosillo) de una fecha. */
+  private dayStartOf(at: Date) {
+    return fromZonedTime(`${herDay(at)}T00:00:00.000`, 'America/Hermosillo');
+  }
+
+  /**
+   * Base de "Contra el conteo anterior": el último conteo COMPLETO (Inicial o Final) de la misma
+   * sucursal ese día antes de este, más los inventarios DEX entre ese conteo y este (lo que
+   * regresó de ruta también debía estar en bodega). Un DEX nunca es la base: solo cuenta lo que
+   * regresó de ruta, no toda la bodega. Sin conteo completo antes ese día → null.
+   */
+  private async comparisonBase(inv: { id: string; inventoryDate: Date; subsidiaryId?: string | null }) {
     if (!inv.subsidiaryId) return null;
-    const dayStart = fromZonedTime(`${herDay(inv.inventoryDate)}T00:00:00.000`, 'America/Hermosillo');
-    return this.inventoryRepository
+    const dayStart = this.dayStartOf(inv.inventoryDate);
+    const base = await this.inventoryRepository
       .createQueryBuilder('i')
       .select(['i.id', 'i.trackingNumber', 'i.inventoryDate', 'i.type'])
       .where('i.subsidiaryId = :sub', { sub: inv.subsidiaryId })
       .andWhere('i.id <> :id', { id: inv.id })
+      .andWhere('(i.type IS NULL OR i.type IN (:...full))', { full: [InventoryType.INITIAL, InventoryType.FINAL] })
       .andWhere('i.inventoryDate >= :dayStart AND i.inventoryDate < :at', { dayStart, at: inv.inventoryDate })
       .orderBy('i.inventoryDate', 'DESC')
       .getOne();
+    if (!base) return null;
+    const dexes = await this.inventoryRepository
+      .createQueryBuilder('i')
+      .select(['i.id', 'i.trackingNumber', 'i.inventoryDate', 'i.type'])
+      .where('i.subsidiaryId = :sub', { sub: inv.subsidiaryId })
+      .andWhere('i.id <> :id', { id: inv.id })
+      .andWhere('i.type = :dex', { dex: InventoryType.DEX })
+      .andWhere('i.inventoryDate > :from AND i.inventoryDate < :at', { from: base.inventoryDate, at: inv.inventoryDate })
+      .orderBy('i.inventoryDate', 'ASC')
+      .getMany();
+    return { base, dexes };
   }
 
   /**
-   * Comparación completa contra el anterior: las que ya no están, cada una con su grupo
-   * (Sin movimiento / Bodega / DEX / Ruta / POD / Otros), sus datos y su último movimiento.
+   * Comparación completa contra el conteo anterior (ver comparisonBase): las que ya no están, cada
+   * una con su grupo (Sin movimiento / Bodega / DEX / Ruta / POD / Otros), sus datos y su último
+   * movimiento. `current` evita volver a leer los paquetes de este inventario.
    */
-  private async buildComparison(inv: { id: string; inventoryDate: Date; subsidiaryId?: string | null }, light = false) {
-    const previous = await this.previousSameDay(inv);
-    if (!previous) return null;
-    const [prevPkgs, currPkgs] = await Promise.all([this.inventoryPackages(previous.id, light), this.inventoryPackages(inv.id, light)]);
+  private async buildComparison(
+    inv: { id: string; inventoryDate: Date; subsidiaryId?: string | null },
+    light = false,
+    current?: InventoryPackageRow[],
+  ) {
+    const b = await this.comparisonBase(inv);
+    if (!b) return null;
+    const parts = [b.base, ...b.dexes];
+    const [currPkgs, ...partPkgs] = await Promise.all([
+      current ? Promise.resolve(current) : this.inventoryPackages(inv.id, light),
+      ...parts.map((p) => this.inventoryPackages(p.id, light)),
+    ]);
+    const prevPkgs = partPkgs.flat();
     const diff = diffInventories(prevPkgs, currPkgs);
     // Para contar, el movimiento solo decide entre Bodega y Sin movimiento (las que siguen "en
     // bodega"); en el detalle se trae para todas porque se muestra.
     const needMoves = light
       ? (diff.gone as any[]).filter((g) => ['sinMovimiento', 'bodega'].includes(inventoryGoneBucket(g.status, false)))
       : (diff.gone as any[]);
-    // Lo que pasó ENTRE los dos inventarios (no después): es lo que explica si debía estar o no.
-    const moves = await this.lastMovementsSince(needMoves, new Date(previous.inventoryDate), new Date(inv.inventoryDate));
+    // Lo que pasó ENTRE el conteo base y este (no después): es lo que explica si debía estar o no.
+    const moves = await this.lastMovementsSince(needMoves, new Date(b.base.inventoryDate), new Date(inv.inventoryDate));
     const counts: InventoryGoneCounts = emptyGoneCounts();
     const gone = diff.gone.map((g: any) => {
       const lastMovement = moves.get(`${g.isCharge ? 'c' : 's'}:${g.id}`) ?? null;
@@ -732,14 +814,25 @@ export class InventoriesService {
           : null,
       };
     });
+    const baseParts = parts.map((p, i) => ({
+      id: p.id,
+      trackingNumber: p.trackingNumber,
+      type: p.type ?? InventoryType.INITIAL,
+      inventoryDate: p.inventoryDate,
+      count: new Set(partPkgs[i].map(inventoryPackageKey)).size,
+    }));
+    const baseTotal = new Set(prevPkgs.map(inventoryPackageKey)).size;
     return {
+      kind: 'count' as const,
       previous: {
-        id: previous.id,
-        trackingNumber: previous.trackingNumber,
-        inventoryDate: previous.inventoryDate,
-        type: previous.type,
-        totalPackages: new Set(prevPkgs.map(inventoryPackageKey)).size,
+        id: b.base.id,
+        trackingNumber: b.base.trackingNumber,
+        inventoryDate: b.base.inventoryDate,
+        type: b.base.type ?? InventoryType.INITIAL,
+        totalPackages: baseTotal,
       },
+      baseParts,
+      baseTotal,
       counts,
       gone,
       appearedKeys: diff.appearedKeys,
@@ -748,8 +841,77 @@ export class InventoriesService {
   }
 
   /**
-   * Comparación contra el inventario ANTERIOR de la misma sucursal el mismo día (hora Hermosillo).
-   * Sin anterior ese día → `previous: null`.
+   * Revisión de un inventario DEX (no se compara contra el Inicial): cada paquete que regresó de
+   * ruta debe tener su DEX. "Con DEX" = su estatus es DEX o tuvo un estatus DEX desde el inicio del
+   * día del inventario (así, si el DEX se captura después, deja de salir como pendiente).
+   */
+  private async buildDexCheck(
+    inv: { id: string; inventoryDate: Date },
+    light = false,
+    current?: InventoryPackageRow[],
+  ) {
+    const pkgs = current ?? (await this.inventoryPackages(inv.id, light));
+    const seen = new Set<string>();
+    const unique = pkgs.filter((p) => {
+      const k = inventoryPackageKey(p);
+      if (!k || seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+    const since = this.dayStartOf(inv.inventoryDate);
+    const dexInHistory = new Set<string>();
+    const dexList = [...DEX_STATUSES];
+    for (const [prefix, fk, isCharge] of [['s', 'shipmentId', false], ['c', 'chargeShipmentId', true]] as const) {
+      const ids = unique.filter((p) => !!Number(p.isCharge ?? 0) === isCharge).map((p) => p.id);
+      for (let i = 0; i < ids.length; i += 800) {
+        const part = ids.slice(i, i + 800);
+        if (!part.length) continue;
+        const rows: any[] = await this.dataSource.query(
+          `SELECT DISTINCT ${fk} AS id FROM shipment_status
+            WHERE ${fk} IN (${part.map(() => '?').join(',')}) AND timestamp >= ? AND status IN (${dexList.map(() => '?').join(',')})`,
+          [...part, since, ...dexList],
+        );
+        for (const r of rows) dexInHistory.add(`${prefix}:${r.id}`);
+      }
+    }
+    // Pendiente = sigue "en ruta" o "en bodega" sin DEX. Con DEX, entregada después, o devuelta a
+    // FedEx / ocurre / a cargo de FedEx (la devolución lleva su motivo) ya no hay nada que capturar.
+    const resolved = (st: string) => !['ruta', 'sinMovimiento'].includes(inventoryGoneBucket(st, false));
+    const hasDex = (p: InventoryPackageRow) =>
+      resolved(String(p.status ?? '').trim().toLowerCase()) || dexInHistory.has(`${Number(p.isCharge ?? 0) ? 'c' : 's'}:${p.id}`);
+    const withDex = unique.filter(hasDex);
+    const withoutDex = unique.filter((p) => !hasDex(p));
+    if (light) return { kind: 'dex' as const, withDex: withDex.length, withoutDex: withoutDex.length };
+
+    // Detalle: las que no tienen DEX, con su último movimiento (para saber qué hacer).
+    const moves = await this.lastMovementsSince(withoutDex, since, new Date());
+    const toRow = (p: any, dex: boolean) => {
+      const m = moves.get(`${Number(p.isCharge ?? 0) ? 'c' : 's'}:${p.id}`) ?? null;
+      return {
+        id: p.id,
+        trackingNumber: p.trackingNumber,
+        dhlUniqueId: p.dhlUniqueId ?? null,
+        recipientName: p.recipientName ?? null,
+        recipientAddress: p.recipientAddress ?? null,
+        recipientZip: p.recipientZip ?? null,
+        commitDateTime: p.commitDateTime ? new Date(p.commitDateTime).toISOString() : null,
+        status: p.status ?? null,
+        isCharge: !!Number(p.isCharge ?? 0),
+        hasDex: dex,
+        lastMovement: m ? { at: m.at.toISOString(), status: m.status, exceptionCode: m.exceptionCode, notes: m.notes } : null,
+      };
+    };
+    return {
+      kind: 'dex' as const,
+      withDex: withDex.length,
+      withoutDex: withoutDex.length,
+      packages: [...withoutDex.map((p) => toRow(p, false)), ...withDex.map((p) => toRow(p, true))],
+    };
+  }
+
+  /**
+   * Comparación del detalle. Conteo (Inicial/Final) → contra el conteo anterior del día
+   * (`previous: null` si es el primero); DEX → revisión de DEX (`kind: 'dex'`).
    */
   async compareWithPrevious(id: string, user?: { role?: string; subsidiaryIds?: string[] }) {
     const inv = await this.inventoryRepository.findOne({
@@ -759,36 +921,54 @@ export class InventoriesService {
     });
     if (!inv) throw new NotFoundException('No se encontró el inventario.');
     this.assertSubsidiaryAccess(user, inv.subsidiary?.id);
+    const empty = { previous: null, baseParts: [], baseTotal: 0, counts: emptyGoneCounts(), gone: [], appearedKeys: [], keptKeys: [] };
+    if (inv.type === InventoryType.DEX) {
+      return { ...empty, kind: 'dex' as const, dex: await this.buildDexCheck(inv) };
+    }
     const cmp = await this.buildComparison({ id: inv.id, inventoryDate: inv.inventoryDate, subsidiaryId: inv.subsidiary?.id });
-    return cmp ?? { previous: null, counts: emptyGoneCounts(), gone: [], appearedKeys: [], keptKeys: [] };
+    return cmp ?? { ...empty, kind: 'count' as const };
   }
 
-  /** Resumen de la comparación para la columna "Contra el anterior" del historial (por renglón). */
-  private async compareSummaries(rows: { id: string; inventoryDate: Date; subsidiaryId?: string | null }[]) {
-    const out = new Map<string, any>();
+  /**
+   * Por renglón del historial: resumen de "Contra el conteo anterior" (o revisión DEX) y del
+   * vencimiento de sus paquetes a la fecha del inventario.
+   */
+  private async compareSummaries(rows: { id: string; inventoryDate: Date; type?: string | null; subsidiaryId?: string | null }[]) {
+    const out = new Map<string, { compare: any; expiry: ExpirySummary | null }>();
     // De a pocos para no acaparar el pool de conexiones.
     for (let i = 0; i < rows.length; i += 5) {
       const part = rows.slice(i, i + 5);
       const res = await Promise.all(
-        part.map((r) =>
-          this.buildComparison(r, true).catch((e) => {
-            this.logger.warn(`No se pudo comparar el inventario ${r.id}: ${e?.message}`);
-            return null;
-          }),
-        ),
-      );
-      part.forEach((r, k) => {
-        const c = res[k];
-        out.set(r.id, c
-          ? {
-              previousType: c.previous.type,
-              previousDate: c.previous.inventoryDate,
-              counts: c.counts,
-              appeared: c.appearedKeys.length,
-              kept: c.keptKeys.length,
+        part.map(async (r) => {
+          try {
+            const pkgs = await this.inventoryPackages(r.id, true);
+            const expiry = summarizeExpiry(pkgs, r.inventoryDate);
+            if (r.type === InventoryType.DEX) {
+              return { compare: await this.buildDexCheck(r, true, pkgs), expiry };
             }
-          : null);
-      });
+            const c = await this.buildComparison(r, true, pkgs);
+            return {
+              expiry,
+              compare: c
+                ? {
+                    kind: 'count',
+                    previousType: c.previous.type,
+                    previousDate: c.previous.inventoryDate,
+                    baseParts: c.baseParts.map(({ type, inventoryDate, count }) => ({ type, inventoryDate, count })),
+                    baseTotal: c.baseTotal,
+                    counts: c.counts,
+                    appeared: c.appearedKeys.length,
+                    kept: c.keptKeys.length,
+                  }
+                : null,
+            };
+          } catch (e) {
+            this.logger.warn(`No se pudo comparar el inventario ${r.id}: ${e?.message}`);
+            return { compare: null, expiry: null };
+          }
+        }),
+      );
+      part.forEach((r, k) => out.set(r.id, res[k]));
     }
     return out;
   }
@@ -843,6 +1023,29 @@ export class InventoriesService {
       const cm = new Map(charges.map((r) => [String(r.id), r.st ?? null]));
       for (const p of (inventory.shipments ?? []) as any[]) p.statusAtInventory = sm.get(String(p.id)) ?? null;
       for (const p of (inventory.chargeShipments ?? []) as any[]) p.statusAtInventory = cm.get(String(p.id)) ?? null;
+
+      // Qué hizo ESTE inventario con el estatus: corregida a En bodega (lo dice su renglón de
+      // historial) o conflicto (el sistema la daba por terminada al contarla; no se cambió).
+      const fixedIds = new Set<string>();
+      for (const [fk, list] of [['shipmentId', inventory.shipments ?? []], ['chargeShipmentId', inventory.chargeShipments ?? []]] as const) {
+        const ids = (list as any[]).map((p) => String(p.id));
+        for (let i = 0; i < ids.length; i += 800) {
+          const part = ids.slice(i, i + 800);
+          const rows: any[] = await this.dataSource.query(
+            `SELECT ${fk} AS id FROM shipment_status
+              WHERE ${fk} IN (${part.map(() => '?').join(',')}) AND source = ? AND notes LIKE ?`,
+            [...part, INVENTORY_STATUS_SOURCE, `%(Folio Inv: ${inventory.id})%pasa a En bodega%`],
+          );
+          for (const r of rows) fixedIds.add(String(r.id));
+        }
+      }
+      for (const p of [...(inventory.shipments ?? []), ...(inventory.chargeShipments ?? [])] as any[]) {
+        p.inventoryStatusChange = fixedIds.has(String(p.id))
+          ? 'corrected'
+          : p.statusAtInventory && inventoryStatusAction(p.statusAtInventory) === 'conflict'
+            ? 'conflict'
+            : null;
+      }
     } catch (e) {
       // Sin la migración 122 el detalle sigue funcionando (solo estatus actual).
       this.logger.warn(`No se pudo leer el estatus al inventario: ${e?.message}`);
@@ -883,6 +1086,10 @@ export class InventoriesService {
       ...((inventory.shipments ?? []) as any[]).map((p) => Object.assign(p, { isCharge: false })),
       ...((inventory.chargeShipments ?? []) as any[]).map((p) => Object.assign(p, { isCharge: true })),
     ]);
+    // Vencimiento a la fecha del inventario: llegó vencido / se nos venció / vence hoy / a tiempo.
+    for (const p of [...(inventory.shipments ?? []), ...(inventory.chargeShipments ?? [])] as any[]) {
+      p.expiryOrigin = expiryOrigin(p, inventory.inventoryDate);
+    }
     return inventory;
   }
 

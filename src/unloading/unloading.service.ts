@@ -24,6 +24,7 @@ import { ValidatedOneDto } from './dto/validate-one.dto';
 import { assertSubsidiaryAccess, finalStatusReason, looksLikePdf, looksLikeXlsx, normalizeClientRequestId, safeAttachmentName, UnloadingUser } from './unloading-access.util';
 import { loadLatestDexCodes } from '../common/utils/latest-dex-codes.util';
 import { buildMissingScanCodeReport } from '../common/utils/missing-scan-code.util';
+import { markReceivedSql } from '../common/expiry-origin.util';
 
 
 @Injectable()
@@ -537,6 +538,12 @@ export class UnloadingService {
       await processUpdates(shipmentsToUpdate, Shipment, 'shipment', '');
       await processUpdates(chargesToUpdate, ChargeShipment, 'chargeShipment', '(F2)');
 
+      // Cuándo nos dieron el paquete: solo la PRIMERA vez (vencimiento: llegó vencido vs se nos venció).
+      for (const [table, list] of [['shipment', shipmentsToUpdate], ['charge_shipment', chargesToUpdate]] as const) {
+        if (!list.length) continue;
+        await queryRunner.query(markReceivedSql(table, list.length), [now, 'desembarque', ...list.map((e: any) => e.id)]);
+      }
+
       await queryRunner.commitTransaction();
 
       this.logger.log(
@@ -1042,6 +1049,7 @@ export class UnloadingService {
             trackingNumber: cs.trackingNumber,
             status: cs.status,
             commitDateTime: cs.commitDateTime,
+            receivedAt: (cs as any).receivedAt ?? null,
             routeId: cs.routeId,
             packageDispatch: cs.packageDispatch ? {
               id: cs.packageDispatch.id,
@@ -1915,6 +1923,7 @@ export class UnloadingService {
           trackingNumber: shipment.trackingNumber,
           shipmentStatus: shipment.status,
           commitDateTime: shipment.commitDateTime,
+          receivedAt: (shipment as any).receivedAt ?? null,
           ubication,
           warehouse: shipment.subsidiary.name,
 

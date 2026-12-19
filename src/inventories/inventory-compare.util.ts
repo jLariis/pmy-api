@@ -16,6 +16,9 @@ export interface InventoryPackageRow {
   commitDateTime?: Date | string | null;
   /** "COD $350" si tiene cobro. */
   paymentLabel?: string | null;
+  /** Cuándo nos lo dieron (mig 133) y de dónde sale el dato. */
+  receivedAt?: Date | string | null;
+  receivedSource?: string | null;
 }
 
 export const inventoryPackageKey = (p: { trackingNumber?: string | null; dhlUniqueId?: string | null }): string =>
@@ -64,7 +67,7 @@ export const INVENTORY_GONE_BUCKETS: InventoryGoneBucket[] = ['sinMovimiento', '
 const POD = new Set(['entregado', 'entregado_por_fedex', 'entregado_en_bodega']);
 const ROUTE = new Set(['en_ruta', 'en_transito']);
 const WAREHOUSE = new Set(['en_bodega', 'pendiente', 'recibido_en_bodega', 'llegado_despues', 'desconocido', 'recoleccion', '']);
-const DEX = new Set([
+export const DEX_STATUSES: ReadonlySet<string> = new Set([
   'direccion_incorrecta', 'restriccion_seguridad_ubicacion', 'rechazado', 'cliente_no_disponible',
   'cambio_fecha_solicitado', 'empresa_cerrada', 'demora_en_entrega', 'no_se_pudo_recolectar_el_cobro',
   'no_entregado', 'otro', 'dex03', 'dex07', 'dex08', 'cambio_domicilio',
@@ -74,7 +77,7 @@ export function inventoryGoneBucket(status: string | null | undefined, movedSinc
   const st = String(status ?? '').trim().toLowerCase();
   if (POD.has(st)) return 'pod';
   if (ROUTE.has(st)) return 'ruta';
-  if (DEX.has(st)) return 'dex';
+  if (DEX_STATUSES.has(st)) return 'dex';
   if (WAREHOUSE.has(st)) return movedSincePrevious ? 'bodega' : 'sinMovimiento';
   return 'otros';
 }

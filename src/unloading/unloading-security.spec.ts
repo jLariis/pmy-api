@@ -36,6 +36,7 @@ function fakeQueryRunner(data: { shipments?: any[]; charges?: any[] }) {
     commitTransaction: jest.fn(),
     rollbackTransaction: jest.fn(),
     release: jest.fn(),
+    query: jest.fn(async (_sql: string, _params?: any[]) => undefined),
     manager,
   };
   return { qr, updates, manager };
@@ -230,6 +231,17 @@ describe('UnloadingService.create (integridad)', () => {
     const created = manager.create.mock.calls.find((c: any[]) => c[0]?.name === 'Unloading')?.[1];
     expect(created.subsidiary).toEqual({ id: 'sub-1' });
     expect(created.vehicle).toEqual({ id: 'veh-1' });
+  });
+
+  it('marca cuándo nos dieron el paquete solo la primera vez (receivedAt IS NULL)', async () => {
+    const { qr } = fakeQueryRunner({
+      shipments: [{ id: 's1', trackingNumber: '111', subsidiary: { id: 'sub-1' }, status: 'en_ruta' }],
+    });
+    const { svc } = makeService({ dataSource: { createQueryRunner: () => qr } });
+    await svc.create(dto({ shipments: ['s1'] }) as any, 'u1');
+    const call = qr.query.mock.calls.find((c: any[]) => /receivedAt/.test(c[0]));
+    expect(call?.[0]).toMatch(/UPDATE `shipment`.*WHERE receivedAt IS NULL/s);
+    expect(call?.[1]).toEqual([expect.any(Date), 'desembarque', 's1']);
   });
 
   it('si todas son finales, no crea un desembarque vacío', async () => {

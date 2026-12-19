@@ -97,6 +97,14 @@ export class ChargeShipment {
       @Column({ nullable: true, default: null })
       consolidatedId: string;
 
+      /** Cuándo NOS DIERON el paquete (primera vez: desembarque o primer inventario; mig 133). */
+      @Column({ type: 'datetime', nullable: true, default: null })
+      receivedAt?: Date | null;
+
+      /** De dónde sale `receivedAt`: desembarque | inventario | estatus | consolidado. */
+      @Column({ type: 'varchar', length: 16, nullable: true, default: null })
+      receivedSource?: string | null;
+
       /** Baja lógica en cascada al dar de baja su consolidado. */
       @Column({ default: true })
       active: boolean;
