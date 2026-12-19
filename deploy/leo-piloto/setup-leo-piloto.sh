@@ -199,7 +199,7 @@ launch_leo() {
   local pkg; pkg=$(leo_pkg)
   local comp; comp=$(leo_component "$pkg")
   echo "   Abriendo $comp"
-  if adbc shell am start -W -n "$comp" 2>&1 | tr -d '\r' | tee /dev/stderr | grep -qiE '^Error|Exception'; then
+  if timeout 40 adb -s "$SERIAL" shell am start -W -n "$comp" 2>&1 | tr -d '\r' | tee /dev/stderr | grep -qiE '^Error|Exception'; then
     c_warn "Android no pudo abrir LEO (ver arriba). Corre: sudo bash $0 diag"
   else
     c_ok "LEO abierto."
