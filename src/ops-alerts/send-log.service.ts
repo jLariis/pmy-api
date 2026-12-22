@@ -63,6 +63,16 @@ export class SendLogService {
 
   /** WhatsApp a un grupo (`@g.us`) o número; registra si salió o el error. En desarrollo va al número de prueba. */
   async whatsappTo(to: { id: string; name?: string | null }, text: string, ctx: SendContext, title: string | null = null): Promise<SendResult> {
+    return this.deliver(to, text, ctx, title, (target, out) => this.whatsapp.sendText(target, out));
+  }
+
+  /** Igual que `whatsappTo`, con un Excel adjunto y el texto como pie del archivo. */
+  async whatsappDocumentTo(to: { id: string; name?: string | null }, file: { buffer: Buffer; filename: string }, text: string, ctx: SendContext, title: string | null = null): Promise<SendResult> {
+    const xlsx = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    return this.deliver(to, text, ctx, title, (target, out) => this.whatsapp.sendDocument(target, file.buffer, file.filename, out, xlsx));
+  }
+
+  private async deliver(to: { id: string; name?: string | null }, text: string, ctx: SendContext, title: string | null, send: (target: string, text: string) => Promise<unknown>): Promise<SendResult> {
     let status: SendResult['status'] = 'enviado';
     let error: string | null = null;
     const testNumber = devWhatsappRedirect(process.env);
@@ -70,7 +80,7 @@ export class SendLogService {
     const outText = testNumber ? `🧪 *PRUEBA (desarrollo)* · iba para: ${to.name ?? to.id}\n\n${text}` : text;
     const shownName = testNumber ? `${to.name ?? to.id} → prueba ${testNumber}` : to.name ?? to.id;
     try {
-      await this.whatsapp.sendText(target, outText);
+      await send(target, outText);
     } catch (e: any) {
       status = 'fallido';
       error = String(e?.message ?? e).slice(0, 500);

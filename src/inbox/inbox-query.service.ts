@@ -104,6 +104,8 @@ export class InboxQueryService {
     const base = (forCarrier: InboxCarrier = carrier, withDates = true) => {
       const qb = this.msgRepo.createQueryBuilder('m');
       qb.andWhere('m.carrier = :carrier', { carrier: forCarrier });
+      // Los correos sin consolidado se atienden en "Solicitudes".
+      qb.andWhere('m.requestId IS NULL');
       if (scope !== null) qb.andWhere(scope.length ? 'm.subsidiaryId IN (:...scope)' : '1 = 0', { scope });
       if (f.subsidiaryId) qb.andWhere('m.subsidiaryId = :sid', { sid: f.subsidiaryId });
       if (withDates && f.from) qb.andWhere('m.receivedAt >= :from', { from: dayStartUtc(f.from) });

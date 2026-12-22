@@ -96,6 +96,15 @@ export class InboxMessage {
   @Column({ type: 'datetime', nullable: true })
   guidesIndexedAt: Date | null;
 
+  /** Solicitud a la que pertenece (correo sin consolidado); null = correo por subir. */
+  @Index('IDX_inbox_message_request')
+  @Column({ type: 'varchar', length: 36, nullable: true })
+  requestId: string | null;
+
+  /** Cuándo se revisó si es solicitud; null = pendiente. */
+  @Column({ type: 'datetime', nullable: true })
+  requestCheckedAt: Date | null;
+
   @CreateDateColumn()
   createdAt: Date;
 

@@ -6,6 +6,7 @@ import { InboxDetection } from '../entities/inbox-detection.entity';
 import { InboxConsolidation } from '../entities/inbox-consolidation.entity';
 import { InboxSignalAlias } from '../entities/inbox-signal-alias.entity';
 import { InboxSyncState } from '../entities/inbox-sync-state.entity';
+import { InboxRequestSettings } from '../entities/inbox-request.entity';
 import { SubsidiaryZipCoverage } from '../entities/subsidiary-zip-coverage.entity';
 import { InboxController } from './inbox.controller';
 import { ImapReaderService } from './imap-reader.service';
@@ -33,6 +34,7 @@ import { OpsAlertsModule } from '../ops-alerts/ops-alerts.module';
       InboxConsolidation,
       InboxSignalAlias,
       InboxSyncState,
+      InboxRequestSettings,
       SubsidiaryZipCoverage,
     ]),
     WhatsappGatewayModule,

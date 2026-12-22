@@ -3,6 +3,7 @@ import { join } from 'path';
 import { randomUUID } from 'crypto';
 import { InboxIngestService } from './inbox-ingest.service';
 import { CABORCA } from './__fixtures__/emails';
+import { DEFAULT_RULES } from '../inbox-requests/request-rules.util';
 
 /** Repositorio en memoria con lo mínimo que usa la ingesta. */
 function fakeRepo<T extends { id?: string }>() {
@@ -27,12 +28,12 @@ function fakeRepo<T extends { id?: string }>() {
   };
 }
 
-function mail(from: string, messageId: string): Buffer {
+function mail(from: string, messageId: string, subject = CABORCA.subject): Buffer {
   return Buffer.from(
     [
       `From: Agente <${from}>`,
       'To: sistemas@paqueteriaymensajeriadelyaqui.com',
-      `Subject: ${CABORCA.subject}`,
+      `Subject: ${subject}`,
       `Message-ID: <${messageId}>`,
       'Date: Thu, 01 Oct 2026 17:12:00 -0700',
       'Content-Type: text/plain; charset=utf-8',
@@ -52,8 +53,10 @@ describe('InboxIngestService.ingestRaw', () => {
     msgs = fakeRepo();
     cons = fakeRepo();
     const config = { get: (k: string) => ({ INBOX_STORAGE_DIR: STORAGE, INBOX_ALLOWED_DOMAINS: 'fedex.com' } as any)[k] };
+    const reqSettings = fakeRepo();
+    void reqSettings.save({ rules: DEFAULT_RULES, forwarders: ['paqueteriaymensajeriadelyaqui.com'] });
     const knowledge = { load: async () => ({ subsidiaries: [{ id: 'caborca', name: 'Caborca', region: 'SON' }], zipCoverage: [], aliases: [], knownConsolidations: [] }) };
-    svc = new InboxIngestService(config as any, {} as any, knowledge as any, msgs as any, fakeRepo() as any, fakeRepo() as any, cons as any, fakeRepo() as any);
+    svc = new InboxIngestService(config as any, {} as any, knowledge as any, msgs as any, fakeRepo() as any, fakeRepo() as any, cons as any, fakeRepo() as any, reqSettings as any);
   });
 
   afterAll(async () => {
@@ -65,6 +68,24 @@ describe('InboxIngestService.ingestRaw', () => {
     expect(r).toBe('ignored');
     expect(msgs.rows[0]).toMatchObject({ status: 'ignorado', ignoreReason: 'No viene de FedEx ni de DHL' });
     expect((msgs.rows[0] as any).textTop).toBeUndefined();
+  });
+
+  it('reenvío de una persona autorizada que pide algo sobre guías entra con su cuerpo', async () => {
+    const raw = (from: string, id: string, subject: string) => ({ uid: Number(id), uidValidity: '7', source: mail(from, `${id}@x`, subject), internalDate: null });
+    const own = 'alguien@paqueteriaymensajeriadelyaqui.com';
+    expect(await svc.ingestRaw(raw(own, '21', 'RV: ALTA PRIORIDAD'), 'INBOX')).toBe('saved');
+    expect((msgs.rows[0] as any).textBody).toBeTruthy();
+    expect(await svc.ingestRaw(raw(own, '22', 'RV: Envíos con Prioridad Alta en Descarga'), 'INBOX')).toBe('ignored'); // aviso del propio sistema
+    expect(await svc.ingestRaw(raw(own, '23', 'ALTA PRIORIDAD'), 'INBOX')).toBe('ignored'); // no es reenvío
+    expect(await svc.ingestRaw(raw('otro@hotmail.com', '24', 'RV: ALTA PRIORIDAD'), 'INBOX')).toBe('ignored'); // no autorizado
+  });
+
+  it('respuesta nuestra a una solicitud: sigue ignorada pero guarda su texto', async () => {
+    const own = 'pmylapaz@paqueteriaymensajeriadelyaqui.com';
+    expect(await svc.ingestRaw({ uid: 31, uidValidity: '7', source: mail(own, '31@x', 'Re: POD NO RECONOCIDO 385000000101'), internalDate: null }, 'INBOX')).toBe('ignored');
+    expect((msgs.rows[0] as any).textTop).toBeTruthy();
+    expect(await svc.ingestRaw({ uid: 32, uidValidity: '7', source: mail(own, '32@x', 'Re: SALIDA AEREA'), internalDate: null }, 'INBOX')).toBe('ignored');
+    expect((msgs.rows[1] as any).textTop).toBeUndefined();
   });
 
   it('correo de DHL (dominio dhl.com) ya no se ignora: entra a la bandeja', async () => {

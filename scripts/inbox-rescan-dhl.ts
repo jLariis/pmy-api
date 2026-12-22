@@ -18,6 +18,7 @@ import { InboxAttachment } from '../src/entities/inbox-attachment.entity';
 import { InboxDetection } from '../src/entities/inbox-detection.entity';
 import { InboxConsolidation } from '../src/entities/inbox-consolidation.entity';
 import { InboxSyncState } from '../src/entities/inbox-sync-state.entity';
+import { InboxRequestSettings } from '../src/entities/inbox-request.entity';
 
 async function main() {
   const config = { get: (k: string) => process.env[k] } as any;
@@ -34,6 +35,7 @@ async function main() {
       AppDataSource.getRepository(InboxDetection),
       AppDataSource.getRepository(InboxConsolidation),
       AppDataSource.getRepository(InboxSyncState),
+      AppDataSource.getRepository(InboxRequestSettings),
     );
     const r = await ingest.rescanForwardedDhl();
     console.log(`Correos que mencionan dhl.com: ${r.found}`);

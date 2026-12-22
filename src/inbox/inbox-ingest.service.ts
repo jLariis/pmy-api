@@ -1,7 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { InjectRepository } from '@nestjs/typeorm';
-import { In, Repository } from 'typeorm';
+import { In, IsNull, MoreThanOrEqual, Repository } from 'typeorm';
 import { promises as fs } from 'fs';
 import { join } from 'path';
 import { InboxMessage } from '../entities/inbox-message.entity';
@@ -9,6 +9,9 @@ import { InboxAttachment } from '../entities/inbox-attachment.entity';
 import { InboxDetection } from '../entities/inbox-detection.entity';
 import { InboxConsolidation } from '../entities/inbox-consolidation.entity';
 import { InboxSyncState } from '../entities/inbox-sync-state.entity';
+import { InboxRequestSettings } from '../entities/inbox-request.entity';
+import { isOwnReply } from '../inbox-requests/request-answer.util';
+import { classifyRequest, isAuthorizedForwarder, isForward } from '../inbox-requests/request-rules.util';
 import { ImapReaderService, RawMail } from './imap-reader.service';
 import { KnowledgeService } from './knowledge.service';
 import { analyzeMail, decideCarrier, inboxDomains, MailConsolidation, mergeConsolidations } from './mail-analysis';
@@ -47,6 +50,7 @@ export class InboxIngestService {
     @InjectRepository(InboxDetection) private readonly detRepo: Repository<InboxDetection>,
     @InjectRepository(InboxConsolidation) private readonly consRepo: Repository<InboxConsolidation>,
     @InjectRepository(InboxSyncState) private readonly stateRepo: Repository<InboxSyncState>,
+    @InjectRepository(InboxRequestSettings) private readonly requestSettings: Repository<InboxRequestSettings>,
   ) {}
 
   /** Dominios FedEx (INBOX_ALLOWED_DOMAINS) y DHL (INBOX_DHL_DOMAINS) que sí entran a la bandeja. */
@@ -113,6 +117,7 @@ export class InboxIngestService {
         await this.stateRepo.save(state);
       }
       await this.retryErrors(state.mailbox, uidValidity);
+      await this.recoverReplyTexts(state.mailbox, uidValidity);
       state.lastOkAt = new Date();
       state.lastError = null;
     } catch (e: any) {
@@ -160,6 +165,38 @@ export class InboxIngestService {
     for (const m of mails) await this.ingestRaw(m, mailbox);
   }
 
+  private async isRequestReply(m: { fromAddress: string; subject: string }): Promise<boolean> {
+    const s = (await this.requestSettings.find({ take: 1 }))[0];
+    return !!s && isOwnReply(m, s.forwarders) && !!classifyRequest(m.subject, s.rules);
+  }
+
+  /** Respuestas nuestras guardadas antes sin texto: se releen del buzón (textTop '' = ya no se pudo). */
+  private async recoverReplyTexts(mailbox: string, uidValidity: string): Promise<void> {
+    try {
+      const since = new Date(Date.now() - 30 * 86_400_000);
+      const rows = await this.msgRepo.find({ where: { mailbox, uidValidity, status: 'ignorado', textTop: IsNull(), receivedAt: MoreThanOrEqual(since) } });
+      const replies: InboxMessage[] = [];
+      for (const m of rows) if (replies.length < 50 && (await this.isRequestReply(m))) replies.push(m);
+      if (!replies.length) return;
+      const mails = new Map((await this.imap.fetchUids(mailbox, replies.map((m) => Number(m.uid)))).map((x) => [Number(x.uid), x]));
+      for (const m of replies) {
+        const raw = mails.get(Number(m.uid));
+        const a = raw && raw.uidValidity === uidValidity ? await analyzeMail(raw.source, raw.internalDate) : null;
+        await this.msgRepo.update(m.id, { textTop: a?.textTop ?? '', textBody: a?.textBody || null });
+      }
+    } catch (e: any) {
+      this.logger.warn(`📭 [inbox] texto de respuestas: ${e?.message ?? e}`); // se reintenta en la siguiente lectura
+    }
+  }
+
+  /** Reenvío ("RV: ALTA PRIORIDAD") de una persona autorizada que pide algo sobre guías: entra como solicitud. */
+  private async forwardedRequest(a: { fromAddress: string; subject: string; forwardedFrom: string[] }): Promise<'fedex' | 'dhl' | null> {
+    if (!isForward(a.subject)) return null;
+    const s = (await this.requestSettings.find({ take: 1 }))[0];
+    if (!s || !isAuthorizedForwarder(a.fromAddress, s.forwarders) || !classifyRequest(a.subject, s.rules)) return null;
+    return a.forwardedFrom.some((x) => decideCarrier({ fromAddress: x, forwardedFrom: [] }, this.domains(), false) === 'dhl') ? 'dhl' : 'fedex';
+  }
+
   /**
    * @param reconsiderIgnored volver a evaluar un correo que quedó ignorado por remitente (p. ej. al
    *   empezar a aceptar DHL). Si ahora sí entra se guarda completo; si no, queda igual.
@@ -189,11 +226,13 @@ export class InboxIngestService {
         errorMessage: null,
       });
 
-      const carrier = decideCarrier(a, this.domains(), this.acceptForwardedDhl());
+      const carrier = decideCarrier(a, this.domains(), this.acceptForwardedDhl()) ?? (await this.forwardedRequest(a));
       if (!carrier) {
         if (retryIgnored) return 'ignored'; // sigue sin entrar: no se toca
         msg.status = 'ignorado';
         msg.ignoreReason = 'No viene de FedEx ni de DHL';
+        // Respuesta nuestra a una solicitud: sigue fuera de "Para subir", pero su texto sale en la conversación.
+        if (await this.isRequestReply(a)) Object.assign(msg, { textTop: a.textTop ?? '', textBody: a.textBody || null });
         await this.msgRepo.save(msg);
         return 'ignored';
       }
