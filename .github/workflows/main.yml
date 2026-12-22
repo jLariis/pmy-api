@@ -18,6 +18,9 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
 
           script: |
+            # Si un paso falla no se reinicia: sigue corriendo la version actual.
+            set -e
+
             cd ~/pmy-api
 
             git pull origin main
@@ -25,5 +28,7 @@ jobs:
             npm install
 
             npm run build
+
+            npm run migration:run
 
             pm2 restart pmy-api
