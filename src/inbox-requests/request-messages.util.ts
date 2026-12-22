@@ -20,20 +20,45 @@ export interface MessageGuide {
   recipientZip: string | null;
 }
 
-const DRIVER_COPY: Record<'entregar' | 'regresar' | 'localizar', { head: string; foot: string }> = {
-  entregar: { head: '🚨 *PRIORIDAD MÁXIMA* — entrega estas guías ANTES que las demás', foot: 'Si no puedes entregar alguna, avisa a tu encargado de inmediato.' },
-  regresar: { head: '⛔ *NO ENTREGAR* — regresa estas guías a bodega', foot: 'FedEx pidió su devolución. Entrégalas a tu encargado al llegar.' },
-  localizar: { head: '🔎 *PRIORIDAD MÁXIMA* — FedEx pide saber dónde están estas guías', foot: 'Confirma a tu encargado si las traes y, si ya las visitaste, haz su escaneo.' },
+export type DriverType = 'entregar' | 'regresar' | 'localizar';
+
+/** Mensajes al chofer; editables en Configuración → WhatsApp (whatsapp_templates, clave `solicitud_<tipo>`). */
+export const DRIVER_TEMPLATES: Record<DriverType, { name: string; body: string }> = {
+  entregar: {
+    name: 'Solicitud: entregar con prioridad máxima',
+    body: '🚨 *PRIORIDAD MÁXIMA* — entrega estas guías ANTES que las demás\n\n{guias}\n\n⏰ Antes del {limite}\n🚚 {ruta}\nSi no puedes entregar alguna, avisa a tu encargado de inmediato.',
+  },
+  regresar: {
+    name: 'Solicitud: no entregar, regresar a bodega',
+    body: '⛔ *NO ENTREGAR* — regresa estas guías a bodega\n\n{guias}\n\n⏰ Antes del {limite}\n🚚 {ruta}\nFedEx pidió su devolución. Entrégalas a tu encargado al llegar.',
+  },
+  localizar: {
+    name: 'Solicitud: localizar guía',
+    body: '🔎 *PRIORIDAD MÁXIMA* — FedEx pide saber dónde están estas guías\n\n{guias}\n\n⏰ Antes del {limite}\n🚚 {ruta}\nConfirma a tu encargado si las traes y, si ya las visitaste, haz su escaneo.',
+  },
 };
 
-export function buildDriverMessage(m: { type: keyof typeof DRIVER_COPY; guides: MessageGuide[]; deadline: Date | null; routeName: string | null; vehicle: string | null }): string {
-  const c = DRIVER_COPY[m.type];
-  const lines = m.guides.map((g, i) => {
-    const addr = [g.recipientAddress, g.recipientZip ? `CP ${g.recipientZip}` : null].filter(Boolean).join(', ');
-    return [`${i + 1}) *${g.trackingNumber}*`, g.recipientName && `👤 ${g.recipientName}`, addr && `📍 ${addr}`].filter(Boolean).join('\n');
-  });
-  const route = [m.routeName, m.vehicle].filter(Boolean).join(' · ');
-  return [c.head, '', ...lines, '', m.deadline && `⏰ Antes del ${formatDeadline(m.deadline)}`, route && `🚚 ${route}`, c.foot].filter((x): x is string => typeof x === 'string').join('\n').replace(/\n{3,}/g, '\n\n');
+/** Un renglón con un dato que no existe no se manda. */
+function renderLines(body: string, vars: Record<string, string>): string {
+  return body
+    .split(/\r?\n/)
+    .filter((l) => !Object.keys(vars).some((k) => l.includes(`{${k}}`) && !vars[k]))
+    .map((l) => l.replace(/\{(\w+)\}/g, (all, k) => vars[k] ?? all))
+    .join('\n')
+    .replace(/\n{3,}/g, '\n\n');
+}
+
+export function buildDriverMessage(m: { type: DriverType; guides: MessageGuide[]; deadline: Date | null; routeName: string | null; vehicle: string | null; template?: string | null }): string {
+  const guias = m.guides
+    .map((g, i) => {
+      const addr = [g.recipientAddress, g.recipientZip ? `CP ${g.recipientZip}` : null].filter(Boolean).join(', ');
+      return [`${i + 1}) *${g.trackingNumber}*`, g.recipientName && `👤 ${g.recipientName}`, addr && `📍 ${addr}`].filter(Boolean).join('\n');
+    })
+    .join('\n');
+  let body = m.template?.trim() || DRIVER_TEMPLATES[m.type].body;
+  // Si al editar la plantilla se borró la lista, se agrega: sin guías el aviso no sirve.
+  if (!body.includes('{guias}')) body += '\n\n{guias}';
+  return renderLines(body, { guias, limite: m.deadline ? formatDeadline(m.deadline) : '', ruta: [m.routeName, m.vehicle].filter(Boolean).join(' · ') });
 }
 
 const ASK: Record<RequestType, string> = {
@@ -46,6 +71,8 @@ export interface ManagerSummary {
   notified: { driver: string; count: number }[];
   /** En ruta con chofer sin teléfono válido. */
   noPhone: string[];
+  /** En ruta, sin avisar todavía al chofer (avisos apagados o el tipo no lo lleva). */
+  notNotified: string[];
   /** Guías que aún no salen a ruta. */
   waiting: string[];
   missing: string[]; review: string[]; stopped: number;
@@ -60,6 +87,7 @@ export function buildManagerMessage(s: ManagerSummary): string {
   const facts = [
     n && `✅ ${n} en ruta, chofer ya avisado (${s.notified.map((x) => x.driver).join(', ')})`,
     s.noPhone.length && `📞 En ruta, chofer SIN teléfono, hay que llamarle: ${list(s.noPhone)}`,
+    s.notNotified.length && `🚚 En ruta, chofer SIN avisar: ${list(s.notNotified)}`,
     s.staleRoute.length && `🕒 En una salida vieja sin cerrar: ${list(s.staleRoute)}`,
     s.waiting.length && `📦 Aún no salen a ruta: ${list(s.waiting)}`,
     s.missing.length && `❓ No están en el sistema: ${list(s.missing)}`,

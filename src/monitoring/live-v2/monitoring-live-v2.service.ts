@@ -80,6 +80,27 @@ export class MonitoringLiveV2Service {
     return out;
   }
 
+  /** Guías de una solicitud abierta de la Bandeja que van en estas rutas (prioridad MÁXIMA). */
+  private async maxPriorityGuides(ids: string[]) {
+    const out = new Map<string, { requestId: string; type: string; subject: string; deadlineAt: string | null; driverNotified: boolean }>();
+    if (!ids.length) return out;
+    try {
+      const rows: any[] = await this.dataSource.query(
+        `SELECT g.dispatchId, g.trackingNumber, g.driverNotifiedDispatchId, r.id AS requestId, r.type, r.subject, r.deadlineAt
+         FROM inbox_request_guide g JOIN inbox_request r ON r.id = g.requestId
+         WHERE r.status = 'abierta' AND g.maxPriority = 1 AND g.dispatchId IN (?) ORDER BY r.receivedAt`, [ids]);
+      for (const r of rows) {
+        out.set(`${r.dispatchId}|${r.trackingNumber}`, {
+          requestId: r.requestId, type: r.type, subject: r.subject, deadlineAt: r.deadlineAt ? new Date(r.deadlineAt).toISOString() : null,
+          driverNotified: r.driverNotifiedDispatchId === r.dispatchId,
+        });
+      }
+    } catch (e: any) {
+      this.logger.warn(`live-v2: prioridad máxima no disponible: ${e?.message}`); // el tablero sigue sin la marca
+    }
+    return out;
+  }
+
   /** Registra un contacto (llamada / WhatsApp) hecho desde la pantalla. */
   async createContact(body: any, actor: { userId?: string; name?: string }) {
     const row = this.contacts.create({
@@ -180,9 +201,11 @@ export class MonitoringLiveV2Service {
     const sub = await this.subsidiaries.findOne({ where: { id: subsidiaryId } });
     const base: LatLng | null = sub?.latitude != null && sub?.longitude != null ? { lat: Number(sub.latitude), lng: Number(sub.longitude) } : null;
     const list = await this.dispatches.findBySubsidiaryAndDate(subsidiaryId, date);
-    const [events, details] = await Promise.all([
+    const [events, details, maxPriority] = await Promise.all([
+
       this.fetchFinalEvents(list.map((d) => d.id), this.dayStart(date)),
       this.dispatchDetails(list.map((d) => d.id)),
+      this.maxPriorityGuides(list.map((d) => d.id)),
     ]);
     const limit = pLimit(3);
     const dayStartMs = this.dayStart(date).getTime();
@@ -211,6 +234,7 @@ export class MonitoringLiveV2Service {
             statusAt: r.statusAt ?? (FINAL.has(r.status) ? null : p.lastScanAt ?? null),
             exceptionCode: r.exceptionCode, previous: r.previous,
             carrier: p.carrier ? String(p.carrier).toLowerCase() : null, hasScanToday: !!p.hasScanToday,
+            maxPriority: maxPriority.get(`${d.id}|${p.trackingNumber}`) ?? null,
             commitDateTime: p.commitDateTime, payment: p.payment, recipientPhone: p.recipientPhone ?? null,
           };
         });

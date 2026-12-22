@@ -61,6 +61,7 @@ import { ApprovalsModule } from './approvals/approvals.module';
 import { PackageDeletionModule } from './package-deletion/package-deletion.module';
 import { ConsolidadorModule } from './consolidador/consolidador.module';
 import { InboxModule } from './inbox/inbox.module';
+import { InboxRequestsModule } from './inbox-requests/inbox-requests.module';
 import { OpsAlertsModule } from './ops-alerts/ops-alerts.module';
 import { DailyTasksModule } from './daily-tasks/daily-tasks.module';
 
@@ -145,6 +146,7 @@ import { DailyTasksModule } from './daily-tasks/daily-tasks.module';
     PackageDeletionModule,
     ConsolidadorModule,
     InboxModule,
+    InboxRequestsModule,
     OpsAlertsModule,
     DailyTasksModule,
   ],

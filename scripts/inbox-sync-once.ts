@@ -14,6 +14,7 @@ import { InboxAttachment } from '../src/entities/inbox-attachment.entity';
 import { InboxDetection } from '../src/entities/inbox-detection.entity';
 import { InboxConsolidation } from '../src/entities/inbox-consolidation.entity';
 import { InboxSyncState } from '../src/entities/inbox-sync-state.entity';
+import { InboxRequestSettings } from '../src/entities/inbox-request.entity';
 
 const arg = (n: string, d: string) => {
   const i = process.argv.indexOf(`--${n}`);
@@ -35,6 +36,7 @@ async function main() {
       r(InboxDetection) as any,
       r(InboxConsolidation) as any,
       r(InboxSyncState) as any,
+      r(InboxRequestSettings) as any,
     );
     for (let i = 0; i < Number(arg('rounds', '40')); i++) {
       const rep = await ingest.runSync(true);

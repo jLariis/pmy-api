@@ -1,7 +1,7 @@
 import { Column, CreateDateColumn, Entity, Index, PrimaryGeneratedColumn } from 'typeorm';
 
 export type SendChannel = 'whatsapp' | 'campana' | 'correo';
-export type SendOrigin = 'alerta' | 'subida' | 'manual';
+export type SendOrigin = 'alerta' | 'subida' | 'manual' | 'solicitud';
 export type SendRecipientType = 'grupo' | 'numero' | 'usuario';
 
 /**

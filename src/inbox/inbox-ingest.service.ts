@@ -9,6 +9,8 @@ import { InboxAttachment } from '../entities/inbox-attachment.entity';
 import { InboxDetection } from '../entities/inbox-detection.entity';
 import { InboxConsolidation } from '../entities/inbox-consolidation.entity';
 import { InboxSyncState } from '../entities/inbox-sync-state.entity';
+import { InboxRequestSettings } from '../entities/inbox-request.entity';
+import { classifyRequest, isAuthorizedForwarder, isForward } from '../inbox-requests/request-rules.util';
 import { ImapReaderService, RawMail } from './imap-reader.service';
 import { KnowledgeService } from './knowledge.service';
 import { analyzeMail, decideCarrier, inboxDomains, MailConsolidation, mergeConsolidations } from './mail-analysis';
@@ -47,6 +49,7 @@ export class InboxIngestService {
     @InjectRepository(InboxDetection) private readonly detRepo: Repository<InboxDetection>,
     @InjectRepository(InboxConsolidation) private readonly consRepo: Repository<InboxConsolidation>,
     @InjectRepository(InboxSyncState) private readonly stateRepo: Repository<InboxSyncState>,
+    @InjectRepository(InboxRequestSettings) private readonly requestSettings: Repository<InboxRequestSettings>,
   ) {}
 
   /** Dominios FedEx (INBOX_ALLOWED_DOMAINS) y DHL (INBOX_DHL_DOMAINS) que sí entran a la bandeja. */
@@ -160,6 +163,14 @@ export class InboxIngestService {
     for (const m of mails) await this.ingestRaw(m, mailbox);
   }
 
+  /** Reenvío ("RV: ALTA PRIORIDAD") de una persona autorizada que pide algo sobre guías: entra como solicitud. */
+  private async forwardedRequest(a: { fromAddress: string; subject: string; forwardedFrom: string[] }): Promise<'fedex' | 'dhl' | null> {
+    if (!isForward(a.subject)) return null;
+    const s = (await this.requestSettings.find({ take: 1 }))[0];
+    if (!s || !isAuthorizedForwarder(a.fromAddress, s.forwarders) || !classifyRequest(a.subject, s.rules)) return null;
+    return a.forwardedFrom.some((x) => decideCarrier({ fromAddress: x, forwardedFrom: [] }, this.domains(), false) === 'dhl') ? 'dhl' : 'fedex';
+  }
+
   /**
    * @param reconsiderIgnored volver a evaluar un correo que quedó ignorado por remitente (p. ej. al
    *   empezar a aceptar DHL). Si ahora sí entra se guarda completo; si no, queda igual.
@@ -189,7 +200,7 @@ export class InboxIngestService {
         errorMessage: null,
       });
 
-      const carrier = decideCarrier(a, this.domains(), this.acceptForwardedDhl());
+      const carrier = decideCarrier(a, this.domains(), this.acceptForwardedDhl()) ?? (await this.forwardedRequest(a));
       if (!carrier) {
         if (retryIgnored) return 'ignored'; // sigue sin entrar: no se toca
         msg.status = 'ignorado';

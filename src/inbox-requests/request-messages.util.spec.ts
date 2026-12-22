@@ -24,7 +24,7 @@ describe('mensajes', () => {
   });
   it('encargado: solo menciona los grupos que existen', () => {
     const base = { subsidiaryName: 'Loreto', subject: 'RV: ALTA PRIORIDAD', type: 'entregar' as const, total: 3, deadline: null, link: 'https://x/y',
-      notified: [{ driver: 'Beto', count: 2 }], noPhone: [], waiting: [], missing: ['385000000105'], review: [], stopped: 0, staleRoute: [] };
+      notified: [{ driver: 'Beto', count: 2 }], noPhone: [], notNotified: [], waiting: [], missing: ['385000000105'], review: [], stopped: 0, staleRoute: [] };
     const m = buildManagerMessage(base);
     expect(m).toContain('Beto');
     expect(m).toContain('385000000105');

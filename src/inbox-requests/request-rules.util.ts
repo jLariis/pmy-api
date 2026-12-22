@@ -22,6 +22,15 @@ export interface RequestRule {
   phrases: string[];
 }
 
+/** ¿El remitente está en la lista de correos o dominios propios autorizados a reenviar? */
+export function isAuthorizedForwarder(address: string, forwarders: string[]): boolean {
+  const a = (address ?? '').trim().toLowerCase();
+  return forwarders.some((f) => {
+    const x = f.trim().toLowerCase().replace(/^@/, '');
+    return !!x && (x.includes('@') ? a === x : a.endsWith(`@${x}`));
+  });
+}
+
 /** El orden importa: "URGENTE GUIAS PARA RETORNO" pide regresar, no entregar. */
 export const DEFAULT_RULES: RequestRule[] = [
   { type: 'regresar', phrases: ['REGRESO A BODEGA', 'RETORNO'] },
@@ -47,8 +56,8 @@ const NOT_REQUEST = /^(PREALERTA|CARGA|SALIDA)\b/;
 export function classifyRequest(subject: string, rules: RequestRule[]): RequestType | null {
   if (isSystemMail(subject)) return null;
   const s = ` ${baseSubject(subject)} `;
-  for (const r of rules) if (r.phrases.some((p) => normalize(p) && s.includes(` ${normalize(p)} `))) return r.type;
   if (NOT_REQUEST.test(s.trim())) return null;
+  for (const r of rules) if (r.phrases.some((p) => normalize(p) && s.includes(` ${normalize(p)} `))) return r.type;
   return guidesInText(subject).length ? 'otro' : null;
 }
 
