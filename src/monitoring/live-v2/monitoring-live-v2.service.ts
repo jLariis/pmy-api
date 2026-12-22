@@ -1,3 +1,4 @@
+import { countPriority, staleBefore } from '../../inbox-requests/request-guide.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { DataSource, Repository } from 'typeorm';
@@ -196,16 +197,33 @@ export class MonitoringLiveV2Service {
     }
   }
 
+  /** Avance de las guías con prioridad máxima de la sucursal (también las que no van en ruta). */
+  private async priorityTotals(subsidiaryId: string) {
+    try {
+      const rows: any[] = await this.dataSource.query(
+        `SELECT g.situation, g.systemStatus, g.fedexStatus, d.id AS dispatchId
+         FROM inbox_request_guide g JOIN inbox_request r ON r.id = g.requestId
+         -- una salida vieja que nunca se cerró no es "en ruta"
+         LEFT JOIN package_dispatch d ON d.id = g.dispatchId AND d.createdAt >= ?
+         WHERE r.status = 'abierta' AND r.subsidiaryId = ? AND r.type IN ('entregar','regresar','localizar')`, [staleBefore(), subsidiaryId]);
+      return countPriority(rows);
+    } catch (e: any) {
+      this.logger.warn(`live-v2: totales de prioridad no disponibles: ${e?.message}`);
+      return null;
+    }
+  }
+
   async getBoard(subsidiaryId: string, date: string) {
     const now = Date.now();
     const sub = await this.subsidiaries.findOne({ where: { id: subsidiaryId } });
     const base: LatLng | null = sub?.latitude != null && sub?.longitude != null ? { lat: Number(sub.latitude), lng: Number(sub.longitude) } : null;
     const list = await this.dispatches.findBySubsidiaryAndDate(subsidiaryId, date);
-    const [events, details, maxPriority] = await Promise.all([
+    const [events, details, maxPriority, priority] = await Promise.all([
 
       this.fetchFinalEvents(list.map((d) => d.id), this.dayStart(date)),
       this.dispatchDetails(list.map((d) => d.id)),
       this.maxPriorityGuides(list.map((d) => d.id)),
+      date === DateTime.now().setZone(TZ).toISODate() ? this.priorityTotals(subsidiaryId) : null,
     ]);
     const limit = pLimit(3);
     const dayStartMs = this.dayStart(date).getTime();
@@ -322,7 +340,7 @@ export class MonitoringLiveV2Service {
 
     return {
       subsidiary: { id: subsidiaryId, name: sub?.name ?? null, lat: base?.lat ?? null, lng: base?.lng ?? null },
-      date, generatedAt: new Date(now).toISOString(),
+      date, generatedAt: new Date(now).toISOString(), priority,
       routes: routes.filter(Boolean),
     };
   }

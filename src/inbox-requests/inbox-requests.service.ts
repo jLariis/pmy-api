@@ -12,7 +12,7 @@ import { FedexStatusResolver } from '../fedex-status/fedex-status.resolver';
 import type { LatestStatusResult } from '../fedex-status/fedex-status.types';
 import { isSpreadsheet, workbookSheets } from '../inbox/attachment-classify.util';
 import { DEX } from '../monitoring/live-v2/live-v2.util';
-import { decideGuide, isMaxPriority, pickCurrent, stopReason } from './request-guide.util';
+import { decideGuide, isMaxPriority, pickCurrent, stopReason, staleBefore } from './request-guide.util';
 import { RequestRecord, RequestRecordsService } from './request-records.service';
 import { baseSubject, classifyRequest, DEFAULT_RULES, guidesInText, isForward, isReply, parseDeadline, REQUEST_TYPES, RequestRule, RequestType } from './request-rules.util';
 import { buildRequestExcel } from './request-excel.util';
@@ -352,6 +352,12 @@ export class InboxRequestsService {
     const rows = await qb.orderBy('r.lastMessageAt', 'DESC').take(500).getMany();
     const guides = rows.length ? await this.guideRepo.find({ where: { requestId: In(rows.map((r) => r.id)) } }) : [];
     const names = await this.subsidiaryNames(rows.map((r) => r.subsidiaryId));
+    const dispatchIds = [...new Set(guides.map((g) => g.dispatchId).filter((x): x is string => !!x))];
+    const live = new Set<string>(
+      dispatchIds.length
+        ? (await this.reqRepo.query(`SELECT id FROM package_dispatch WHERE id IN (${dispatchIds.map(() => '?').join(',')}) AND createdAt >= ?`, [...dispatchIds, staleBefore()])).map((d: any) => d.id)
+        : [],
+    );
     return {
       counts: { abiertas: nOpen, resueltas: nDone },
       items: rows.map((r) => {
@@ -362,7 +368,7 @@ export class InboxRequestsService {
           subsidiaryId: r.subsidiaryId, subsidiaryName: r.subsidiaryId ? names.get(r.subsidiaryId) ?? null : null, receivedAt: r.receivedAt,
           lastMessageAt: r.lastMessageAt, deadlineAt: r.deadlineAt, status: r.status, managerNotifiedAt: r.managerNotifiedAt, managerError: r.managerError,
           trackings: gs.map((g) => g.trackingNumber),
-          guides: { total: gs.length, atender: n('atender'), revisar: n('revisar'), noSeHace: n('no_se_hace'), enRuta: gs.filter((g) => g.dispatchId && g.situation === 'atender').length },
+          guides: { total: gs.length, atender: n('atender'), revisar: n('revisar'), noSeHace: n('no_se_hace'), enRuta: gs.filter((g) => g.dispatchId && live.has(g.dispatchId) && g.situation === 'atender').length },
           driversNotified: gs.filter((g) => g.driverNotifiedAt).length,
           driverErrors: gs.filter((g) => g.driverError && !g.driverNotifiedAt).length,
         };
@@ -383,14 +389,18 @@ export class InboxRequestsService {
       this.guideRepo.find({ where: { requestId: id }, order: { createdAt: 'ASC', trackingNumber: 'ASC' } }),
       this.msgRepo.find({ where: { requestId: id }, select: ['id', 'subject', 'fromAddress', 'fromName', 'receivedAt', 'textTop'], order: { receivedAt: 'DESC' } }),
     ]);
-    const [recs, names, by] = await Promise.all([
+    const [recs, names, by, sends] = await Promise.all([
       this.records.records(guides.map((g) => g.trackingNumber)),
       this.subsidiaryNames([r.subsidiaryId]),
       r.resolvedById ? this.reqRepo.query("SELECT TRIM(CONCAT(COALESCE(name,''),' ',COALESCE(lastName,''))) AS n FROM `user` WHERE id = ?", [r.resolvedById]) : [],
+      this.reqRepo.query(
+        `SELECT id, createdAt, channel, recipientName, title, body, status, error FROM correo_send_log
+         WHERE origin = 'solicitud' AND inboxMessageId = ? ORDER BY createdAt DESC LIMIT 100`, [r.inboxMessageId]),
     ]);
     return {
       request: { ...r, managerDelivered: undefined, subsidiaryName: r.subsidiaryId ? names.get(r.subsidiaryId) ?? null : null, resolvedByName: by[0]?.n ?? null },
       messages: msgs,
+      sends,
       guides: guides.map((g) => {
         const list = recs.get(g.trackingNumber) ?? [];
         const { candidates } = pickCurrent(list, g.chosenRecordId);

@@ -1,4 +1,4 @@
-import { decideGuide, GuideRecord, isMaxPriority, pickCurrent } from './request-guide.util';
+import { countPriority, decideGuide, GuideRecord, isMaxPriority, pickCurrent, staleBefore } from './request-guide.util';
 
 const rec = (o: Partial<GuideRecord>): GuideRecord => ({
   id: 'a', kind: 'shipment', status: 'en_ruta', createdAt: new Date('2026-12-11T18:00:00Z'), subsidiaryId: 'lor', dispatchId: null, dispatchOpen: false, ...o,
@@ -63,4 +63,19 @@ describe('decideGuide', () => {
     expect(isMaxPriority('entregar', 'atender')).toBe(true);
     expect(isMaxPriority('entregar', 'revisar')).toBe(false);
   });
+});
+
+describe('countPriority', () => {
+  it('cada guía cuenta en un solo renglón', () => {
+    const g = (situation: any, systemStatus: string | null, o: object = {}) => ({ situation, systemStatus, fedexStatus: null, dispatchId: null, ...o });
+    expect(countPriority([
+      g('no_se_hace', 'entregado'), g('no_se_hace', 'pendiente', { fedexStatus: 'retorno_abandono_fedex' }), g('no_se_hace', 'en_ruta', { fedexStatus: 'entregado' }),
+      g('atender', 'en_ruta', { dispatchId: 'd' }), g('atender', 'en_bodega'), g('revisar', 'en_ruta', { dispatchId: 'd' }), g('atender', null),
+    ])).toEqual({ total: 7, delivered: 2, returned: 1, onRoute: 1, inWarehouse: 1, review: 1, notLocated: 1 });
+  });
+});
+
+it('staleBefore: ayer a las 00:00 de Hermosillo, también de noche', () => {
+  expect(staleBefore(Date.parse('2026-12-22T01:30:00Z')).toISOString()).toBe('2026-12-20T07:00:00.000Z'); // 21 dic 18:30 local
+  expect(staleBefore(Date.parse('2026-12-21T15:00:00Z')).toISOString()).toBe('2026-12-20T07:00:00.000Z');
 });

@@ -76,3 +76,21 @@ export function decideGuide(i: {
 
 export const isMaxPriority = (type: RequestType, situation: Situation): boolean =>
   situation === 'atender' && (type === 'entregar' || type === 'regresar' || type === 'localizar');
+
+export interface PriorityTotals { total: number; delivered: number; returned: number; onRoute: number; inWarehouse: number; review: number; notLocated: number }
+
+/** Dónde va cada guía con prioridad máxima; cada una cuenta en un solo renglón. */
+export function countPriority(rows: { situation: Situation; systemStatus: string | null; fedexStatus: string | null; dispatchId: string | null }[]): PriorityTotals {
+  const t: PriorityTotals = { total: rows.length, delivered: 0, returned: 0, onRoute: 0, inWarehouse: 0, review: 0, notLocated: 0 };
+  for (const g of rows) {
+    if (g.situation === 'no_se_hace') t[(stopReason(g.systemStatus) ?? stopReason(g.fedexStatus)) === 'entregada' ? 'delivered' : 'returned']++;
+    else if (g.situation === 'revisar') t.review++;
+    else if (g.dispatchId) t.onRoute++;
+    else if (/bodega/.test(g.systemStatus ?? '')) t.inWarehouse++;
+    else t.notLocated++;
+  }
+  return t;
+}
+
+/** Una salida creada antes de ayer (Hermosillo) ya no está en la calle aunque nadie la cerrara. */
+export const staleBefore = (now = Date.now()): Date => new Date(Date.parse(`${localDay(new Date(now - 86_400_000))}T00:00:00-07:00`));
