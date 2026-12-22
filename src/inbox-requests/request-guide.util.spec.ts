@@ -79,3 +79,20 @@ it('staleBefore: ayer a las 00:00 de Hermosillo, también de noche', () => {
   expect(staleBefore(Date.parse('2026-12-22T01:30:00Z')).toISOString()).toBe('2026-12-20T07:00:00.000Z'); // 21 dic 18:30 local
   expect(staleBefore(Date.parse('2026-12-21T15:00:00Z')).toISOString()).toBe('2026-12-20T07:00:00.000Z');
 });
+
+describe('dos salidas abiertas', () => {
+  const a = (o: Partial<GuideRecord>) => rec({ id: 'a', dispatchId: 'd1', dispatchOpen: true, driverKey: 'Beto', ...o });
+  const b = (o: Partial<GuideRecord>) => rec({ id: 'b', dispatchId: 'd2', dispatchOpen: true, driverKey: 'Beto', createdAt: new Date('2026-12-11T19:00:00Z'), ...o });
+  it('del mismo chofer: no hay nada que elegir, se usa la más reciente', () => {
+    const r = pickCurrent([a({}), b({})]);
+    expect([r.conflict, r.current?.id]).toEqual([null, 'b']);
+  });
+  it('de choferes distintos (o sin chofer): decide una persona', () => {
+    expect(pickCurrent([a({}), b({ driverKey: 'Ana' })]).conflict).toBe('dos_rutas');
+    expect(pickCurrent([a({ driverKey: null }), b({ driverKey: null })]).conflict).toBe('dos_rutas');
+  });
+  it('una vieja sin cerrar no compite con la actual', () => {
+    const r = pickCurrent([a({}), b({ driverKey: 'Ana', dispatchStale: true })]);
+    expect([r.conflict, r.current?.id]).toEqual([null, 'a']);
+  });
+});

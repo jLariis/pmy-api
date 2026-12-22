@@ -335,7 +335,8 @@ export class InboxRequestsService {
     const base = () => {
       const qb = this.reqRepo.createQueryBuilder('r').where('1 = 1');
       if (scope !== null) qb.andWhere(scope.length ? 'r.subsidiaryId IN (:...scope)' : '1 = 0', { scope });
-      if (f.subsidiaryId) qb.andWhere('r.subsidiaryId = :sid', { sid: f.subsidiaryId });
+      // Las que aún no tienen sucursal salen siempre a quien ve todas: si no, nadie las confirmaría.
+      if (f.subsidiaryId) qb.andWhere(scope === null ? '(r.subsidiaryId = :sid OR r.subsidiaryId IS NULL)' : 'r.subsidiaryId = :sid', { sid: f.subsidiaryId });
       if (f.carrier === 'fedex' || f.carrier === 'dhl') qb.andWhere('r.carrier = :c', { c: f.carrier });
       return qb;
     };

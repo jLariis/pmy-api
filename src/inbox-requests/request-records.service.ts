@@ -77,6 +77,7 @@ export class RequestRecordsService {
       out.get(String(r.trackingNumber))?.push({
         id: r.id, kind: r.kind, status: r.status, createdAt: new Date(r.createdAt), subsidiaryId: r.subsidiaryId, subsidiaryName: r.subsidiaryName,
         dispatchId: r.routeId, dispatchOpen: !!dispatch?.open && !BACK_IN_WAREHOUSE.has(r.status), dispatch,
+        dispatchStale: !!dispatch?.stale, driverKey: dispatch?.drivers.map((d) => d.name).sort().join('|') || null,
         trackingNumber: String(r.trackingNumber), recipientName: r.recipientName, recipientAddress: r.recipientAddress, recipientZip: r.recipientZip,
         recipientPhone: r.recipientPhone, commitDateTime: r.commitDateTime ? new Date(r.commitDateTime) : null,
       });

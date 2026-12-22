@@ -10,6 +10,10 @@ export interface GuideRecord {
   dispatchId: string | null;
   /** Su salida a ruta sigue abierta (sin cierre). */
   dispatchOpen: boolean;
+  /** Quién trae la salida (choferes); dos salidas del mismo chofer no son un conflicto. */
+  driverKey?: string | null;
+  /** Salida vieja que nadie cerró: no compite con una actual. */
+  dispatchStale?: boolean;
 }
 
 export type Conflict = 'dos_rutas' | 'dos_sucursales';
@@ -30,7 +34,7 @@ const localDay = (d: Date): string => new Date(d.getTime() - 7 * 3_600_000).toIS
 /**
  * Registro vigente de una guía que puede estar varias veces en el sistema: solo cuenta el viaje
  * más reciente (el último día de alta); dentro de él gana el terminado y, si no, el que va en una
- * salida abierta. Dos salidas abiertas o dos sucursales → lo decide una persona (`chosenId`).
+ * salida abierta. Dos salidas abiertas de choferes distintos o dos sucursales → lo decide una persona (`chosenId`).
  */
 export function pickCurrent<T extends GuideRecord>(records: T[], chosenId?: string | null): { current: T | null; conflict: Conflict | null; candidates: T[] } {
   if (!records.length) return { current: null, conflict: null, candidates: [] };
@@ -44,9 +48,11 @@ export function pickCurrent<T extends GuideRecord>(records: T[], chosenId?: stri
   const chosen = chosenId ? trip.find((r) => r.id === chosenId) : undefined;
   if (chosen) return { current: chosen, conflict: null, candidates: trip };
 
-  const open = trip.filter((r) => r.dispatchOpen);
+  const allOpen = trip.filter((r) => r.dispatchOpen);
+  const fresh = allOpen.filter((r) => !r.dispatchStale);
+  const open = fresh.length ? fresh : allOpen;
   const conflict: Conflict | null =
-    new Set(open.map((r) => r.dispatchId)).size > 1 ? 'dos_rutas' : new Set(trip.map((r) => r.subsidiaryId)).size > 1 ? 'dos_sucursales' : null;
+    new Set(open.map((r) => r.driverKey || r.dispatchId)).size > 1 ? 'dos_rutas' : new Set(trip.map((r) => r.subsidiaryId)).size > 1 ? 'dos_sucursales' : null;
   return { current: open[0] ?? trip[0], conflict, candidates: trip };
 }
 
@@ -69,7 +75,7 @@ export function decideGuide(i: {
     return { situation: 'no_se_hace', reason: `${what}${where}` };
   }
   if (i.type === 'otro') return { situation: 'revisar', reason: 'Falta indicar qué piden' };
-  if (i.conflict === 'dos_rutas') return { situation: 'revisar', reason: 'Está en dos rutas abiertas: elige cuál la trae' };
+  if (i.conflict === 'dos_rutas') return { situation: 'revisar', reason: 'Está en rutas de dos choferes: elige cuál la trae' };
   if (i.conflict === 'dos_sucursales') return { situation: 'revisar', reason: 'Está en dos sucursales: elige cuál la tiene' };
   return { situation: 'atender', reason: i.current ? null : 'No está en el sistema' };
 }
