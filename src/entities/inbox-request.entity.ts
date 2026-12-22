@@ -20,6 +20,7 @@ export class InboxRequest {
   @Column({ type: 'varchar', length: 36, nullable: true }) subsidiaryId: string | null;
   @Column({ type: 'varchar', length: 10, nullable: true }) subsidiarySource: 'guias' | 'correo' | 'manual' | null;
   @Column({ type: 'datetime' }) receivedAt: Date;
+  /** Último correo de FedEx/DHL (los nuestros no cuentan). */
   @Column({ type: 'datetime' }) lastMessageAt: Date;
   /** Límite para responder, escrito en el correo. */
   @Column({ type: 'datetime', nullable: true }) deadlineAt: Date | null;
@@ -29,6 +30,13 @@ export class InboxRequest {
   @Column({ type: 'varchar', length: 36, nullable: true }) resolvedById: string | null;
   @Column({ type: 'varchar', length: 500, nullable: true }) resolvedNote: string | null;
   @Column({ type: 'datetime', nullable: true }) validatedAt: Date | null;
+  @Column({ type: 'datetime', nullable: true }) reopenedAt: Date | null;
+
+  /** Primera respuesta nuestra después del último correo de FedEx; null = falta responder. */
+  @Column({ type: 'datetime', nullable: true }) firstAnsweredAt: Date | null;
+  /** Última respuesta nuestra; con firstAnsweredAt en null, FedEx volvió a escribir. */
+  @Column({ type: 'datetime', nullable: true }) answeredAt: Date | null;
+  @Column({ type: 'varchar', length: 255, nullable: true }) answeredByName: string | null;
 
   @Column({ type: 'datetime', nullable: true }) managerNotifiedAt: Date | null;
   @Column({ type: 'datetime', nullable: true }) managerClaimAt: Date | null;
@@ -83,6 +91,19 @@ export class InboxRequestGuide {
   @CreateDateColumn() createdAt: Date;
 }
 
+/** Respuesta nuestra a una solicitud: un correo propio o, sin correo, marcada a mano. */
+@Entity('inbox_request_answer')
+@Index('UQ_inbox_request_answer', ['requestId', 'inboxMessageId'], { unique: true })
+export class InboxRequestAnswer {
+  @PrimaryGeneratedColumn('uuid') id: string;
+  @Column({ type: 'varchar', length: 36 }) requestId: string;
+  @Column({ type: 'varchar', length: 36, nullable: true }) inboxMessageId: string | null;
+  @Column({ type: 'datetime' }) answeredAt: Date;
+  @Column({ type: 'varchar', length: 255 }) byName: string;
+  @Column({ type: 'varchar', length: 500, nullable: true }) note: string | null;
+  @CreateDateColumn() createdAt: Date;
+}
+
 /** Configuración (una sola fila). Los avisos arrancan apagados. */
 @Entity('inbox_request_settings')
 export class InboxRequestSettings {
@@ -93,7 +114,9 @@ export class InboxRequestSettings {
   @Column({ type: 'datetime', nullable: true }) driversEnabledAt: Date | null;
   @Column({ type: 'datetime', nullable: true }) managersEnabledAt: Date | null;
   @Column({ type: 'json' }) rules: RequestRule[];
-  /** Correos o dominios propios cuyos reenvíos ("RV:") sí cuentan. */
+  /** Correos o dominios propios: sus "RV:" crean solicitudes y sus "RE:" las responden. */
   @Column({ type: 'json' }) forwarders: string[];
+  /** Días sin que FedEx escriba para cerrar "Aclarar" y "Referencias" ya respondidas (0 = nunca). */
+  @Column({ type: 'int', default: 3 }) autoCloseDays: number;
   @UpdateDateColumn() updatedAt: Date;
 }

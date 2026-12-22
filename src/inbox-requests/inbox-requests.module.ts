@@ -4,7 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { InboxAttachment } from '../entities/inbox-attachment.entity';
 import { InboxConsolidation } from '../entities/inbox-consolidation.entity';
 import { InboxMessage } from '../entities/inbox-message.entity';
-import { InboxRequest, InboxRequestGuide, InboxRequestSettings } from '../entities/inbox-request.entity';
+import { InboxRequest, InboxRequestAnswer, InboxRequestGuide, InboxRequestSettings } from '../entities/inbox-request.entity';
 import { OpsAlertSubsidiary } from '../entities/ops-alert.entity';
 import { WhatsappTemplate } from '../entities/whatsapp-template.entity';
 import { FedexStatusModule } from '../fedex-status/fedex-status.module';
@@ -28,6 +28,8 @@ export class InboxRequestsCron {
     this.running = true;
     try {
       await this.requests.syncNew();
+      await this.requests.syncAnswers();
+      await this.requests.closeAnswered();
       await this.requests.refreshOpen();
       await this.notify.runPending();
     } catch (e: any) {
@@ -40,7 +42,7 @@ export class InboxRequestsCron {
 
 @Module({
   imports: [
-    TypeOrmModule.forFeature([InboxRequest, InboxRequestGuide, InboxRequestSettings, InboxMessage, InboxAttachment, InboxConsolidation, OpsAlertSubsidiary, WhatsappTemplate]),
+    TypeOrmModule.forFeature([InboxRequest, InboxRequestAnswer, InboxRequestGuide, InboxRequestSettings, InboxMessage, InboxAttachment, InboxConsolidation, OpsAlertSubsidiary, WhatsappTemplate]),
     FedexStatusModule,
     OpsAlertsModule,
   ],

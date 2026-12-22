@@ -7,14 +7,15 @@ import { In, IsNull, MoreThanOrEqual, Not, Repository } from 'typeorm';
 import { InboxAttachment } from '../entities/inbox-attachment.entity';
 import { InboxConsolidation } from '../entities/inbox-consolidation.entity';
 import { InboxMessage } from '../entities/inbox-message.entity';
-import { InboxRequest, InboxRequestGuide, InboxRequestSettings } from '../entities/inbox-request.entity';
+import { InboxRequest, InboxRequestAnswer, InboxRequestGuide, InboxRequestSettings } from '../entities/inbox-request.entity';
 import { FedexStatusResolver } from '../fedex-status/fedex-status.resolver';
 import type { LatestStatusResult } from '../fedex-status/fedex-status.types';
 import { isSpreadsheet, workbookSheets } from '../inbox/attachment-classify.util';
 import { DEX } from '../monitoring/live-v2/live-v2.util';
+import { answeredInTime, answeredRequests, answerState, autoCloseAt, isOwnReply, summarizeAnswers } from './request-answer.util';
 import { decideGuide, isMaxPriority, pickCurrent, stopReason, staleBefore } from './request-guide.util';
 import { RequestRecord, RequestRecordsService } from './request-records.service';
-import { baseSubject, classifyRequest, DEFAULT_RULES, guidesInText, isForward, isReply, parseDeadline, REQUEST_TYPES, RequestRule, RequestType } from './request-rules.util';
+import { baseSubject, classifyRequest, DEFAULT_RULES, guidesInText, isAuthorizedForwarder, isForward, isReply, parseDeadline, REQUEST_TYPES, RequestRule, RequestType } from './request-rules.util';
 import { buildRequestExcel } from './request-excel.util';
 import { formatDeadline } from './request-messages.util';
 import { TYPE_LABEL } from './request-rules.util';
@@ -24,6 +25,7 @@ export type Scope = string[] | null;
 const DAY = 86_400_000;
 /** Al arrancar solo se revisan correos recientes; los viejos se quedan como estaban. */
 const LOOKBACK_DAYS = 7;
+const ANSWER_LOOKBACK_DAYS = 30;
 /** Hasta cuándo un correo nuevo puede sumarse a una solicitud del mismo asunto. */
 const THREAD_DAYS = 10;
 const FEDEX_EVERY_MS = 10 * 60_000;
@@ -40,6 +42,7 @@ export class InboxRequestsService {
   constructor(
     @InjectRepository(InboxRequest) private readonly reqRepo: Repository<InboxRequest>,
     @InjectRepository(InboxRequestGuide) private readonly guideRepo: Repository<InboxRequestGuide>,
+    @InjectRepository(InboxRequestAnswer) private readonly answerRepo: Repository<InboxRequestAnswer>,
     @InjectRepository(InboxRequestSettings) private readonly settingsRepo: Repository<InboxRequestSettings>,
     @InjectRepository(InboxMessage) private readonly msgRepo: Repository<InboxMessage>,
     @InjectRepository(InboxAttachment) private readonly attRepo: Repository<InboxAttachment>,
@@ -58,7 +61,7 @@ export class InboxRequestsService {
     return this.settingsRepo.save(this.settingsRepo.create({ rules: DEFAULT_RULES, forwarders: own && !PUBLIC_DOMAINS.has(own) ? [own] : [] }));
   }
 
-  async updateSettings(p: Partial<Pick<InboxRequestSettings, 'driversEnabled' | 'managersEnabled' | 'rules' | 'forwarders'>>): Promise<InboxRequestSettings> {
+  async updateSettings(p: Partial<Pick<InboxRequestSettings, 'driversEnabled' | 'managersEnabled' | 'rules' | 'forwarders' | 'autoCloseDays'>>): Promise<InboxRequestSettings> {
     const s = await this.getSettings();
     for (const k of ['drivers', 'managers'] as const) {
       const on = p[`${k}Enabled`];
@@ -66,6 +69,11 @@ export class InboxRequestsService {
       if (typeof on !== 'boolean') throw new BadRequestException('Indica si se activa o se apaga');
       if (on && !s[`${k}Enabled`]) s[`${k}EnabledAt`] = new Date();
       s[`${k}Enabled`] = on;
+    }
+    if (p.autoCloseDays !== undefined) {
+      const n = Number(p.autoCloseDays);
+      if (!Number.isInteger(n) || n < 0 || n > 60) throw new BadRequestException('Los días para cerrar van de 0 a 60');
+      s.autoCloseDays = n;
     }
     if (p.forwarders !== undefined) {
       const list = [...new Set((p.forwarders ?? []).map((x) => String(x).trim().toLowerCase().replace(/^@/, '')).filter(Boolean))];
@@ -80,7 +88,7 @@ export class InboxRequestsService {
       const types = REQUEST_TYPES.filter((t) => t !== 'otro');
       if (rules.length !== types.length || !types.every((t) => rules.some((r) => r.type === t))) throw new BadRequestException('Las reglas no están completas');
       s.rules = rules;
-      // Los correos recientes que no eran solicitud se vuelven a revisar con las reglas nuevas.
+      // Los correos recientes que no eran solicitud (ni respuesta) se vuelven a revisar con las reglas nuevas.
       await this.msgRepo.update({ requestId: IsNull(), receivedAt: MoreThanOrEqual(new Date(Date.now() - LOOKBACK_DAYS * DAY)) }, { requestCheckedAt: null });
     }
     return this.settingsRepo.save(s);
@@ -96,14 +104,72 @@ export class InboxRequestsService {
       take: 200,
     });
     if (!msgs.length) return 0;
-    const { rules } = await this.getSettings();
+    const { rules, forwarders } = await this.getSettings();
     let created = 0;
     for (const m of msgs) {
-      const requestId = await this.fromMessage(m, rules);
+      if (isOwnReply(m, forwarders)) continue; // la une syncAnswers
+      const requestId = await this.fromMessage(m, rules, isAuthorizedForwarder(m.fromAddress, forwarders));
       await this.msgRepo.update(m.id, { requestId, requestCheckedAt: new Date() });
       if (requestId) created++;
     }
     return created;
+  }
+
+  /** Une nuestros "RE:" a las solicitudes que contestan. Corre después de syncNew. */
+  async syncAnswers(): Promise<number> {
+    const { forwarders } = await this.getSettings();
+    const msgs = (
+      await this.msgRepo.find({ where: { requestCheckedAt: IsNull(), receivedAt: MoreThanOrEqual(new Date(Date.now() - ANSWER_LOOKBACK_DAYS * DAY)) }, order: { receivedAt: 'ASC' } })
+    ).filter((m) => isOwnReply(m, forwarders));
+    let linked = 0;
+    for (const m of msgs) {
+      const keys = await this.reqRepo.find({ where: { threadKey: baseSubject(m.subject).slice(0, 190) } });
+      const rows = keys.length ? await this.guideRepo.find({ where: { requestId: In(keys.map((k) => k.id)) }, select: ['requestId', 'trackingNumber'] }) : [];
+      const own = [...guidesInText(m.subject), ...guidesInText(m.textTop), ...guidesInText(m.textTop, 'dhl')];
+      const guides = own.length ? own : [...guidesInText(m.textBody), ...guidesInText(m.textBody, 'dhl')]; // el historial, si no menciona ninguna
+      const hits = answeredRequests(m, guides, keys.map((k) => ({ ...k, guides: rows.filter((g) => g.requestId === k.id).map((g) => g.trackingNumber) })));
+      for (const r of hits) {
+        if (!(await this.answerRepo.countBy({ requestId: r.id, inboxMessageId: m.id })))
+          await this.answerRepo.save(this.answerRepo.create({ requestId: r.id, inboxMessageId: m.id, answeredAt: m.receivedAt, byName: (m.fromName || m.fromAddress).slice(0, 255), note: null }));
+        await this.updateAnswered(r.id);
+        linked++;
+      }
+      // Sin solicitud se vuelve a intentar un día: el correo de FedEx pudo fallar y entrar después.
+      if (hits.length || Date.now() - +m.receivedAt > DAY) await this.msgRepo.update(m.id, { requestCheckedAt: new Date() });
+    }
+    return linked;
+  }
+
+  /** Recalcula si está respondida a partir de todas sus respuestas. */
+  private async updateAnswered(id: string): Promise<void> {
+    const [r, answers] = await Promise.all([this.reqRepo.findOneByOrFail({ id }), this.answerRepo.find({ where: { requestId: id } })]);
+    const s = summarizeAnswers(r.lastMessageAt, answers);
+    // Volvieron a escribir y el límite era el que ya contestamos: deja de contar.
+    const expired = answerState(s) === 'volvio_a_escribir' && r.deadlineAt && r.deadlineAt < r.lastMessageAt;
+    await this.reqRepo.update(id, { ...s, ...(expired ? { deadlineAt: null } : {}) });
+  }
+
+  /** "Ya se respondió por otro medio" (teléfono, WhatsApp, Hotmail). */
+  async markAnswered(id: string, note: string | undefined, userName: string | null): Promise<void> {
+    const text = String(note ?? '').trim();
+    if (!text) throw new BadRequestException('Escribe cómo se respondió');
+    const r = await this.reqRepo.findOneByOrFail({ id });
+    if (r.status !== 'abierta') throw new BadRequestException('Esta solicitud ya está resuelta');
+    await this.answerRepo.save(this.answerRepo.create({ requestId: id, inboxMessageId: null, answeredAt: new Date(), byName: userName || 'Usuario', note: text.slice(0, 500) }));
+    await this.updateAnswered(id);
+  }
+
+  /** Cierra "Aclarar" y "Referencias" respondidas si FedEx no volvió a escribir en los días configurados. */
+  async closeAnswered(now = new Date()): Promise<number> {
+    const { autoCloseDays } = await this.getSettings();
+    if (!autoCloseDays) return 0;
+    const open = await this.reqRepo.find({ where: { status: 'abierta', type: In(['aclarar', 'referencias']), firstAnsweredAt: Not(IsNull()) } });
+    const due = open.filter((r) => autoCloseAt(r, autoCloseDays)! <= now);
+    for (const r of due) {
+      const resolvedNote = `Respondida; ${r.carrier === 'dhl' ? 'DHL' : 'FedEx'} no volvió a escribir en ${autoCloseDays} ${autoCloseDays === 1 ? 'día' : 'días'}`;
+      await this.reqRepo.update({ id: r.id, status: 'abierta', firstAnsweredAt: Not(IsNull()) }, { status: 'resuelta', resolvedAt: now, resolvedById: null, resolvedNote });
+    }
+    return due.length;
   }
 
   /** Texto donde vienen las guías: en un reenvío todo el correo; en los demás, solo el mensaje nuevo (no el historial). */
@@ -124,7 +190,7 @@ export class InboxRequestsService {
     return out;
   }
 
-  private async fromMessage(m: InboxMessage, rules: RequestRule[]): Promise<string | null> {
+  private async fromMessage(m: InboxMessage, rules: RequestRule[], own = false): Promise<string | null> {
     const type = classifyRequest(m.subject, rules);
     if (!type) return null;
     const [atts, cons] = await Promise.all([this.attRepo.find({ where: { inboxMessageId: m.id } }), this.consRepo.count({ where: { inboxMessageId: m.id } })]);
@@ -145,13 +211,17 @@ export class InboxRequestsService {
     if (req) {
       const known = new Set((await this.guideRepo.find({ where: { requestId: req.id }, select: ['trackingNumber'] })).map((g) => g.trackingNumber));
       guides = guides.filter((g) => !known.has(g));
-      if (m.receivedAt > req.lastMessageAt) req.lastMessageAt = m.receivedAt;
+      const wroteBack = !own && m.receivedAt > req.lastMessageAt;
+      if (wroteBack) req.lastMessageAt = m.receivedAt;
       if (deadlineAt && +deadlineAt !== +(req.deadlineAt ?? 0)) {
         req.deadlineAt = deadlineAt;
         req.limitNotifiedAt = null;
       }
-      if (guides.length && req.status === 'resuelta') Object.assign(req, { status: 'abierta', resolvedAt: null, resolvedById: null, resolvedNote: null });
+      // Escribieron después de que la cerramos (o de que la contestamos y se cerró sola): vuelve a pendientes.
+      const closedAt = req.resolvedById ? req.resolvedAt : req.answeredAt ?? req.resolvedAt;
+      if (req.status === 'resuelta' && (guides.length || (wroteBack && !!closedAt && m.receivedAt > closedAt))) Object.assign(req, { status: 'abierta', resolvedAt: null, resolvedById: null, resolvedNote: null });
       await this.reqRepo.save(req);
+      if (wroteBack && req.answeredAt) await this.updateAnswered(req.id);
     } else {
       req = await this.reqRepo.save(
         this.reqRepo.create({
@@ -294,7 +364,7 @@ export class InboxRequestsService {
   }
 
   async reopen(id: string): Promise<void> {
-    await this.reqRepo.update(id, { status: 'abierta', resolvedAt: null, resolvedById: null, resolvedNote: null });
+    await this.reqRepo.update(id, { status: 'abierta', resolvedAt: null, resolvedById: null, resolvedNote: null, reopenedAt: new Date() });
   }
 
   async setSubsidiary(id: string, subsidiaryId: string): Promise<void> {
@@ -347,9 +417,11 @@ export class InboxRequestsService {
       return qb;
     };
     const open = () => base().andWhere("r.status = 'abierta'");
+    const pending = () => open().andWhere('r.firstAnsweredAt IS NULL');
+    const answered = () => open().andWhere('r.firstAnsweredAt IS NOT NULL');
     const done = () => dated(base()).andWhere("r.status = 'resuelta'");
-    const [nOpen, nDone] = await Promise.all([open().getCount(), done().getCount()]);
-    const qb = f.view === 'resueltas' ? done() : f.view === 'todas' ? dated(base()) : open();
+    const [porResponder, respondidas, resueltas] = await Promise.all([pending().getCount(), answered().getCount(), done().getCount()]);
+    const qb = f.view === 'resueltas' ? done() : f.view === 'todas' ? dated(base()) : f.view === 'respondidas' ? answered() : pending();
     const rows = await qb.orderBy('r.lastMessageAt', 'DESC').take(500).getMany();
     const guides = rows.length ? await this.guideRepo.find({ where: { requestId: In(rows.map((r) => r.id)) } }) : [];
     const names = await this.subsidiaryNames(rows.map((r) => r.subsidiaryId));
@@ -360,14 +432,15 @@ export class InboxRequestsService {
         : [],
     );
     return {
-      counts: { abiertas: nOpen, resueltas: nDone },
+      counts: { porResponder, respondidas, resueltas },
       items: rows.map((r) => {
         const gs = guides.filter((g) => g.requestId === r.id);
         const n = (s: string) => gs.filter((g) => g.situation === s).length;
         return {
           id: r.id, inboxMessageId: r.inboxMessageId, carrier: r.carrier, subject: r.subject, fromAddress: r.fromAddress, fromName: r.fromName, type: r.type,
           subsidiaryId: r.subsidiaryId, subsidiaryName: r.subsidiaryId ? names.get(r.subsidiaryId) ?? null : null, receivedAt: r.receivedAt,
-          lastMessageAt: r.lastMessageAt, deadlineAt: r.deadlineAt, status: r.status, managerNotifiedAt: r.managerNotifiedAt, managerError: r.managerError,
+          lastMessageAt: r.lastMessageAt, deadlineAt: r.deadlineAt, status: r.status,
+          answerState: answerState(r), answeredAt: r.answeredAt, answeredByName: r.answeredByName, inTime: answeredInTime(r), managerNotifiedAt: r.managerNotifiedAt, managerError: r.managerError,
           trackings: gs.map((g) => g.trackingNumber),
           guides: { total: gs.length, atender: n('atender'), revisar: n('revisar'), noSeHace: n('no_se_hace'), enRuta: gs.filter((g) => g.dispatchId && live.has(g.dispatchId) && g.situation === 'atender').length },
           driversNotified: gs.filter((g) => g.driverNotifiedAt).length,
@@ -386,10 +459,14 @@ export class InboxRequestsService {
 
   async detail(id: string, scope: Scope) {
     const r = await this.assertCanSee(id, scope);
-    const [guides, msgs] = await Promise.all([
+    const [guides, msgs, answers, settings] = await Promise.all([
       this.guideRepo.find({ where: { requestId: id }, order: { createdAt: 'ASC', trackingNumber: 'ASC' } }),
       this.msgRepo.find({ where: { requestId: id }, select: ['id', 'subject', 'fromAddress', 'fromName', 'receivedAt', 'textTop'], order: { receivedAt: 'DESC' } }),
+      this.answerRepo.find({ where: { requestId: id } }),
+      this.getSettings(),
     ]);
+    const mailIds = answers.map((a) => a.inboxMessageId).filter((x): x is string => !!x);
+    const replies = mailIds.length ? await this.msgRepo.find({ where: { id: In(mailIds) }, select: ['id', 'textTop'] }) : [];
     const [recs, names, by, sends] = await Promise.all([
       this.records.records(guides.map((g) => g.trackingNumber)),
       this.subsidiaryNames([r.subsidiaryId]),
@@ -399,8 +476,11 @@ export class InboxRequestsService {
          WHERE origin = 'solicitud' AND inboxMessageId = ? ORDER BY createdAt DESC LIMIT 100`, [r.inboxMessageId]),
     ]);
     return {
-      request: { ...r, managerDelivered: undefined, subsidiaryName: r.subsidiaryId ? names.get(r.subsidiaryId) ?? null : null, resolvedByName: by[0]?.n ?? null },
-      messages: msgs,
+      request: { ...r, managerDelivered: undefined, subsidiaryName: r.subsidiaryId ? names.get(r.subsidiaryId) ?? null : null, resolvedByName: by[0]?.n ?? null, answerState: answerState(r), inTime: answeredInTime(r), autoCloseAt: autoCloseAt(r, settings.autoCloseDays) },
+      conversation: [
+        ...msgs.map((m) => ({ id: m.id, own: false, manual: false, from: m.fromName || m.fromAddress, at: m.receivedAt, text: m.textTop })),
+        ...answers.map((a) => ({ id: a.id, own: true, manual: !a.inboxMessageId, from: a.byName, at: a.answeredAt, text: a.note ?? replies.find((x) => x.id === a.inboxMessageId)?.textTop ?? null })),
+      ].sort((a, b) => +a.at - +b.at),
       sends,
       guides: guides.map((g) => {
         const list = recs.get(g.trackingNumber) ?? [];

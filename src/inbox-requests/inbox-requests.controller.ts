@@ -24,7 +24,7 @@ export class InboxRequestsController {
   }
 
   @Get()
-  @ApiOperation({ summary: 'Lista (abiertas, resueltas o todas)' })
+  @ApiOperation({ summary: 'Lista (por_responder, respondidas, resueltas o todas)' })
   list(@Query() q: { view?: string; subsidiaryId?: string; carrier?: string; from?: string; to?: string }, @Req() req: any) {
     return this.requests.list(q, this.scope(req));
   }
@@ -68,6 +68,15 @@ export class InboxRequestsController {
   async resolve(@Param('id') id: string, @Body() body: { note?: string }, @Req() req: any) {
     await this.requests.assertCanSee(id, this.scope(req));
     await this.requests.resolve(id, body?.note, req?.user?.userId ?? null);
+    return { ok: true };
+  }
+
+  @RequirePermission('correo.subir')
+  @Post(':id/answered')
+  @ApiOperation({ summary: 'Marcar respondida: se contestó por teléfono, WhatsApp u otro correo' })
+  async answered(@Param('id') id: string, @Body() body: { note?: string }, @Req() req: any) {
+    await this.requests.assertCanSee(id, this.scope(req));
+    await this.requests.markAnswered(id, body?.note, [req?.user?.name, req?.user?.lastName].filter(Boolean).join(' ') || null);
     return { ok: true };
   }
 

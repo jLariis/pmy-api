@@ -80,6 +80,14 @@ describe('InboxIngestService.ingestRaw', () => {
     expect(await svc.ingestRaw(raw('otro@hotmail.com', '24', 'RV: ALTA PRIORIDAD'), 'INBOX')).toBe('ignored'); // no autorizado
   });
 
+  it('respuesta nuestra a una solicitud: sigue ignorada pero guarda su texto', async () => {
+    const own = 'pmylapaz@paqueteriaymensajeriadelyaqui.com';
+    expect(await svc.ingestRaw({ uid: 31, uidValidity: '7', source: mail(own, '31@x', 'Re: POD NO RECONOCIDO 385000000101'), internalDate: null }, 'INBOX')).toBe('ignored');
+    expect((msgs.rows[0] as any).textTop).toBeTruthy();
+    expect(await svc.ingestRaw({ uid: 32, uidValidity: '7', source: mail(own, '32@x', 'Re: SALIDA AEREA'), internalDate: null }, 'INBOX')).toBe('ignored');
+    expect((msgs.rows[1] as any).textTop).toBeUndefined();
+  });
+
   it('correo de DHL (dominio dhl.com) ya no se ignora: entra a la bandeja', async () => {
     const r = await svc.ingestRaw({ uid: 9, uidValidity: '7', source: mail('ops@dhl.com', 'c@dhl.com'), internalDate: null }, 'INBOX');
     expect(r).toBe('saved');

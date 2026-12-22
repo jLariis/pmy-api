@@ -113,7 +113,7 @@ export class RequestNotifyService {
 
   private limitDue(r: InboxRequest): boolean {
     const left = r.deadlineAt ? +r.deadlineAt - Date.now() : -1;
-    return !r.limitNotifiedAt && left > 0 && left <= 60 * MIN;
+    return !r.limitNotifiedAt && !r.firstAnsweredAt && left > 0 && left <= 60 * MIN;
   }
   private followDue(r: InboxRequest, guides: InboxRequestGuide[]): boolean {
     return !!r.managerNotifiedAt && (this.limitDue(r) || guides.some((g) => g.dexAt && !g.dexNotifiedAt && g.situation === 'atender'));
