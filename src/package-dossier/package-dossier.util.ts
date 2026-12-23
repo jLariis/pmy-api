@@ -1,3 +1,5 @@
+import { carrierNoteEs } from './carrier-note.util';
+
 /**
  * Piezas puras del expediente de una guía (búsqueda interna). Sin BD para poder probarlas.
  */
@@ -64,7 +66,7 @@ export function buildCarrierEvents(rows: RawStatusRow[]): CarrierEvent[] {
       date: toIso(r.timestamp ?? r.createdAt),
       status: r.status,
       code: r.exceptionCode?.trim() || null,
-      description: r.notes?.trim() || null,
+      description: carrierNoteEs(r.notes, r.exceptionCode),
     }))
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }

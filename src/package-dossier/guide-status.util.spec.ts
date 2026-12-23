@@ -39,6 +39,10 @@ describe('guide-status.util', () => {
 
   it('quita los folios internos de la nota', () => {
     expect(cleanNote('Salida a ruta (Folio Despacho: abc)')).toBe('Salida a ruta');
+    expect(cleanNote('Devolución registrada en sucursal: b45cbb94-84e0-481f-bbf8-75642b601230. Motivo: 08')).toBe('Devolución registrada. Motivo: 08');
+    expect(cleanNote('Paquete confirmado en inventario físico en Navojoa · pasa a En bodega (estaba: en_ruta)')).toBe(
+      'Paquete confirmado en inventario físico en Navojoa · pasa a En bodega (estaba: En ruta)',
+    );
     expect(cleanNote('')).toBeNull();
   });
 

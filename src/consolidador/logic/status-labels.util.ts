@@ -44,7 +44,7 @@ export function systemStatusLabel(status: string | null | undefined): string {
   return SYSTEM_LABEL[st] ?? humanize(st);
 }
 
-const DEX_LABEL: Record<string, string> = {
+export const DEX_LABEL: Record<string, string> = {
   '03': 'Dirección incorrecta',
   '05': 'Restricción de seguridad',
   '07': 'Rechazado',
@@ -55,7 +55,7 @@ const DEX_LABEL: Record<string, string> = {
   '93': 'No se pudo cobrar',
 };
 
-const EVENT_LABEL: Record<string, string> = {
+export const EVENT_LABEL: Record<string, string> = {
   OC: 'Información enviada a FedEx',
   PU: 'Recolectado',
   DP: 'Salió de instalación FedEx',

@@ -1,3 +1,4 @@
+import { systemStatusLabel } from 'src/consolidador/logic/status-labels.util';
 import { pieceKey } from './package-dossier.util';
 
 /**
@@ -42,9 +43,12 @@ export const isDhlPieceId = (query: string): boolean => /^J?JD/.test(query);
 /** Paquetería por la forma del número, para las guías que no están en el sistema. */
 export const guessCarrier = (query: string): 'dhl' | 'fedex' => (isDhlPieceId(query) || /^\d{10}$/.test(query) ? 'dhl' : 'fedex');
 
-/** Quita los folios internos de la nota: el folio ya sale junto al movimiento en el historial. */
+/** Quita folios e identificadores internos de la nota y escribe el estatus anterior como se lee en pantalla. */
 export const cleanNote = (notes?: string | null): string | null =>
-  (notes ?? '').replace(/\s*\((?:Folio|Cons)[^)]*\)/gi, '').replace(/\s*Folio Inv: \S+/gi, '').trim() || null;
+  (notes ?? '').replace(/\s*\((?:Folio|Cons)[^)]*\)/gi, '').replace(/\s*Folio Inv: \S+/gi, '')
+    .replace(/ en sucursal: [0-9a-f-]{36}/gi, '')
+    .replace(/\(estaba: (\w+)\)/gi, (_, status) => `(estaba: ${systemStatusLabel(status)})`)
+    .trim() || null;
 
 /** El evento más nuevo; a igual hora gana el que se registró después. */
 export function latestEvent<T extends { date: Date; createdAt?: Date | null }>(events: T[]): T | null {

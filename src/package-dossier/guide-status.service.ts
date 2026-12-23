@@ -2,6 +2,7 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 import { DispatchStatus } from 'src/common/enums/dispatch-enum';
 import { WarehouseOutbound } from 'src/entities/warehouse-outbound.entity';
+import { carrierNoteEs } from './carrier-note.util';
 import {
   cleanNote,
   GUIDE_STATUS_MAX,
@@ -141,7 +142,7 @@ export class GuideStatusService {
         kind: record.kind,
         status: record.status,
         subsidiaryName: record.subsidiaryName,
-        lastMovement: last ? { date: last.date.toISOString(), code: last.code, description: cleanNote(last.notes) } : null,
+        lastMovement: last ? { date: last.date.toISOString(), code: last.code, description: carrierNoteEs(cleanNote(last.notes), last.code) } : null,
         consNumber: record.consNumber,
         commitDateTime: iso(record.commitDateTime),
         createdAt: iso(record.createdAt),
