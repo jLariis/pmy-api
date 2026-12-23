@@ -38,11 +38,11 @@ describe('package-dossier.util', () => {
 
   it('ordena los movimientos internos del más viejo al más reciente, sin fecha al final', () => {
     const sorted = sortInternalEvents([
-      { kind: 'ingreso', date: null, title: 'Ingreso', detail: null, tag: null, tone: 'neutral' },
+      { kind: 'inventario', date: null, title: 'Inventario', detail: null, tag: null, tone: 'neutral' },
       { kind: 'salida_ruta', date: '2026-10-15T09:00:00.000Z', title: 'Salida', detail: null, tag: null, tone: 'info' },
       { kind: 'registro', date: '2026-10-14T08:00:00.000Z', title: 'Registro', detail: null, tag: null, tone: 'neutral' },
     ]);
-    expect(sorted.map((e) => e.kind)).toEqual(['registro', 'salida_ruta', 'ingreso']);
+    expect(sorted.map((e) => e.kind)).toEqual(['registro', 'salida_ruta', 'inventario']);
   });
 
   it('arma nombre de usuario y clave de pieza', () => {

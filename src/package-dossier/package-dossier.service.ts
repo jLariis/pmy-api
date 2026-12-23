@@ -4,7 +4,6 @@ import {
   ChargeShipment,
   Consolidated,
   Devolution,
-  Income,
   PackageDispatch,
   PackageDispatchHistory,
   Shipment,
@@ -15,7 +14,6 @@ import { PackageTransfer } from 'src/entities/package-transfer.entity';
 import { RouteClosure } from 'src/entities/route-closure.entity';
 import { DispatchStatus } from 'src/common/enums/dispatch-enum';
 import { ShipmentStatusType } from 'src/common/enums/shipment-status-type.enum';
-import { effectiveLocalDay } from 'src/common/income-window.util';
 import {
   buildCarrierEvents,
   buildQueryVariants,
@@ -28,20 +26,6 @@ import {
 import { findTransferOutbound, loadTransferOutbounds, TRANSFER_NOTE } from './transfer-notes';
 
 type RecordKind = 'shipment' | 'charge';
-
-export interface DossierIncome {
-  id: string;
-  day: string;
-  cost: number;
-  incomeType: string | null;
-  sourceType: string;
-  isGrouped: boolean;
-  active: boolean;
-  subsidiaryName: string | null;
-  /** Ingreso encontrado solo por número de guía (registros viejos sin enlace al envío). */
-  linkedByTracking: boolean;
-  createdAt: string | null;
-}
 
 export interface DossierRecord {
   id: string;
@@ -64,7 +48,6 @@ export interface DossierRecord {
   charge: { id: string; consNumber: string | null; day: string | null; isHalfTon: boolean; numberOfPackages: number; createdBy: string | null } | null;
   unloading: { id: string; folio: string; date: string | null; createdBy: string | null } | null;
   payment: { type: string; amount: number; status: string } | null;
-  incomes: DossierIncome[];
   internalEvents: InternalEvent[];
   carrierEvents: CarrierEvent[];
 }
@@ -131,15 +114,13 @@ export class PackageDossierService {
     const matchedPiece = shipments.find((s) => s.dhlUniqueId && variants.includes(s.dhlUniqueId.toUpperCase()));
     const shipmentIds = shipments.map((s) => s.id);
     const chargeShipmentIds = charges.map((c) => c.id);
-    const chargeIds = [...new Set(charges.map((c) => c.charge?.id).filter(Boolean))] as string[];
 
     const statusRows = [...shipments, ...charges].flatMap((r) => r.statusHistory ?? []);
     const transferTimes = statusRows.filter((s) => TRANSFER_NOTE.test(s.notes ?? '') && s.timestamp).map((s) => new Date(s.timestamp));
 
-    const [consolidatedById, dispatchRows, incomes, inventories, devolutions, reroutes, outbounds] = await Promise.all([
+    const [consolidatedById, dispatchRows, inventories, devolutions, reroutes, outbounds] = await Promise.all([
       this.loadConsolidated([...shipments, ...charges].map((r) => r.consolidatedId).filter(Boolean)),
       this.loadDispatchHistory(shipmentIds, chargeShipmentIds),
-      this.loadIncomes(shipmentIds, chargeIds, variants),
       this.loadInventories(shipmentIds, chargeShipmentIds),
       this.loadDevolutions(shipmentIds, chargeShipmentIds, variants),
       this.loadReroutes(shipmentIds, chargeShipmentIds),
@@ -167,35 +148,10 @@ export class PackageDossierService {
     const users = userIds.size ? await this.ds.getRepository(User).find({ where: { id: In([...userIds]) } }) : [];
     const userName = (id?: string | null) => userLabel(users.find((u) => u.id === id));
 
-    // Ingresos sin shipmentId (viejos): se cuelgan del registro de paquete más reciente con esa guía.
-    const newestShipmentByTracking = new Map<string, Shipment>();
-    [...shipments]
-      .sort((a, b) => +new Date(b.createdAt) - +new Date(a.createdAt))
-      .forEach((s) => !newestShipmentByTracking.has(s.trackingNumber) && newestShipmentByTracking.set(s.trackingNumber, s));
-
     const build = (r: Shipment | ChargeShipment, kind: RecordKind): DossierRecord => {
       const isCharge = kind === 'charge';
       const charge = isCharge ? (r as ChargeShipment).charge : null;
       const cons = r.consolidatedId ? consolidatedById.get(r.consolidatedId) : undefined;
-
-      const recIncomes: DossierIncome[] = incomes
-        .filter((i) =>
-          isCharge
-            ? !!charge && i.charge?.id === charge.id
-            : i.shipmentId === r.id || (!i.shipmentId && i.trackingNumber && newestShipmentByTracking.get(i.trackingNumber)?.id === r.id),
-        )
-        .map((i) => ({
-          id: i.id,
-          day: effectiveLocalDay(i),
-          cost: Number(i.cost) || 0,
-          incomeType: i.incomeType ?? null,
-          sourceType: i.sourceType,
-          isGrouped: !!i.isGrouped,
-          active: i.active !== false,
-          subsidiaryName: i.subsidiary?.name ?? null,
-          linkedByTracking: !isCharge && !i.shipmentId,
-          createdAt: iso(i.createdAt),
-        }));
 
       const events: InternalEvent[] = [];
       events.push({
@@ -323,25 +279,6 @@ export class PackageDossierService {
         });
       }
 
-      for (const i of recIncomes) {
-        events.push({
-          kind: 'ingreso',
-          // Evento de día: se ordena al cierre de ese día en Hermosillo (después de la salida
-          // a ruta que lo generó); createdAt no sirve porque su hora depende del servidor.
-          date: new Date(`${i.day}T23:59:59-07:00`).toISOString(),
-          day: i.day,
-          title: 'Ingreso',
-          detail: [
-            `$${i.cost.toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`,
-            i.incomeType ? i.incomeType.replace(/_/g, ' ') : null,
-            i.isGrouped ? 'agrupado por carga' : null,
-            i.subsidiaryName,
-          ].filter(Boolean).join(' · '),
-          tag: i.active ? null : 'Anulado',
-          tone: i.active ? 'success' : 'danger',
-        });
-      }
-
       for (const inv of inventories.filter((x) => (isCharge ? x.chargeShipments : x.shipments)?.some((s) => s.id === r.id))) {
         events.push({
           kind: 'inventario',
@@ -421,7 +358,6 @@ export class PackageDossierService {
           ? { id: r.unloading.id, folio: r.unloading.trackingNumber, date: iso(r.unloading.date ?? r.unloading.createdAt), createdBy: userLabel(r.unloading.createdBy) }
           : null,
         payment: r.payment ? { type: r.payment.type, amount: Number(r.payment.amount) || 0, status: r.payment.status } : null,
-        incomes: recIncomes,
         internalEvents: sortInternalEvents(events),
         carrierEvents: buildCarrierEvents(r.statusHistory ?? []),
       };
@@ -485,19 +421,6 @@ export class PackageDossierService {
       .leftJoinAndSelect('t.createdBy', 'u')
       .where('t.shipmentId IN (:...sids)', { sids: orSentinel(shipmentIds) })
       .orWhere('t.chargeShipmentId IN (:...cids)', { cids: orSentinel(chargeShipmentIds) })
-      .getMany();
-  }
-
-  private loadIncomes(shipmentIds: string[], chargeIds: string[], variants: string[]): Promise<Income[]> {
-    return this.ds
-      .getRepository(Income)
-      .createQueryBuilder('i')
-      .leftJoinAndSelect('i.subsidiary', 'sub')
-      .leftJoin('i.charge', 'c')
-      .addSelect('c.id')
-      .where('i.shipmentId IN (:...sids)', { sids: orSentinel(shipmentIds) })
-      .orWhere('i.chargeId IN (:...cids)', { cids: orSentinel(chargeIds) })
-      .orWhere('(i.shipmentId IS NULL AND i.sourceType = :st AND i.trackingNumber IN (:...tns))', { st: 'shipment', tns: variants })
       .getMany();
   }
 

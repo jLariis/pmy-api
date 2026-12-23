@@ -75,7 +75,6 @@ export type InternalEventKind =
   | 'registro'
   | 'desembarque'
   | 'salida_ruta'
-  | 'ingreso'
   | 'inventario'
   | 'devolucion'
   | 'traspaso'
@@ -83,17 +82,15 @@ export type InternalEventKind =
 
 export interface InternalEvent {
   kind: InternalEventKind;
-  /** Quién hizo el movimiento; `name` null = no quedó registrado. Los ingresos no llevan. */
+  /** Quién hizo el movimiento; `name` null = no quedó registrado. */
   by?: { label: string; name: string | null };
   /** Datos del movimiento sin el responsable (sucursal, unidad, folio…), para mostrarlos aparte. */
   info?: string | null;
   /** Instante para ordenar (y mostrar con hora). */
   date: string | null;
-  /** Si viene, el evento es de día (ingresos): se muestra solo este día 'YYYY-MM-DD'. */
-  day?: string | null;
   title: string;
   detail: string | null;
-  /** Etiqueta corta del resultado (cierre de ruta, ingreso anulado, devolución deshecha…). */
+  /** Etiqueta corta del resultado (cierre de ruta, devolución deshecha…). */
   tag: string | null;
   tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 }
