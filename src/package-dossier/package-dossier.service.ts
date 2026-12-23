@@ -11,7 +11,10 @@ import {
   User,
 } from 'src/entities';
 import { Inventory } from 'src/entities/inventory.entity';
+import { PackageTransfer } from 'src/entities/package-transfer.entity';
+import { RouteClosure } from 'src/entities/route-closure.entity';
 import { DispatchStatus } from 'src/common/enums/dispatch-enum';
+import { ShipmentStatusType } from 'src/common/enums/shipment-status-type.enum';
 import { effectiveLocalDay } from 'src/common/income-window.util';
 import {
   buildCarrierEvents,
@@ -22,6 +25,7 @@ import {
   sortInternalEvents,
   userLabel,
 } from './package-dossier.util';
+import { findTransferOutbound, loadTransferOutbounds, TRANSFER_NOTE } from './transfer-notes';
 
 type RecordKind = 'shipment' | 'charge';
 
@@ -95,6 +99,8 @@ const CLOSURE_LABELS: Record<string, string> = {
   en_ruta: 'Sigue en ruta',
 };
 
+const joinInfo = (...parts: (string | null | undefined | false)[]): string | null => parts.filter(Boolean).join(' · ') || null;
+
 const INVENTORY_LABELS: Record<string, string> = {
   initial: 'Inventario inicial',
   dex: 'Inventario DEX',
@@ -113,12 +119,12 @@ export class PackageDossierService {
     const shipments = await this.ds.getRepository(Shipment).find({
       where: [{ trackingNumber: In(variants) }, { dhlUniqueId: In(variants) }],
       withDeleted: true,
-      relations: ['payment', 'subsidiary', 'unloading', 'unloading.createdBy', 'packageDispatch', 'statusHistory'],
+      relations: ['payment', 'subsidiary', 'unloading', 'unloading.createdBy', 'unloading.subsidiary', 'packageDispatch', 'statusHistory'],
     });
     const charges = await this.ds.getRepository(ChargeShipment).find({
       where: { trackingNumber: In(variants) },
       withDeleted: true,
-      relations: ['payment', 'subsidiary', 'unloading', 'unloading.createdBy', 'packageDispatch', 'statusHistory', 'charge', 'charge.createdBy'],
+      relations: ['payment', 'subsidiary', 'unloading', 'unloading.createdBy', 'unloading.subsidiary', 'packageDispatch', 'statusHistory', 'charge', 'charge.createdBy'],
     });
     if (!shipments.length && !charges.length) return empty;
 
@@ -127,12 +133,17 @@ export class PackageDossierService {
     const chargeShipmentIds = charges.map((c) => c.id);
     const chargeIds = [...new Set(charges.map((c) => c.charge?.id).filter(Boolean))] as string[];
 
-    const [consolidatedById, dispatchRows, incomes, inventories, devolutions] = await Promise.all([
+    const statusRows = [...shipments, ...charges].flatMap((r) => r.statusHistory ?? []);
+    const transferTimes = statusRows.filter((s) => TRANSFER_NOTE.test(s.notes ?? '') && s.timestamp).map((s) => new Date(s.timestamp));
+
+    const [consolidatedById, dispatchRows, incomes, inventories, devolutions, reroutes, outbounds] = await Promise.all([
       this.loadConsolidated([...shipments, ...charges].map((r) => r.consolidatedId).filter(Boolean)),
       this.loadDispatchHistory(shipmentIds, chargeShipmentIds),
       this.loadIncomes(shipmentIds, chargeIds, variants),
       this.loadInventories(shipmentIds, chargeShipmentIds),
       this.loadDevolutions(shipmentIds, chargeShipmentIds, variants),
+      this.loadReroutes(shipmentIds, chargeShipmentIds),
+      loadTransferOutbounds(this.ds, transferTimes),
     ]);
 
     // Las salidas a ruta que la guía tiene por FK viva pero sin renglón de historial (datos viejos).
@@ -141,6 +152,11 @@ export class PackageDossierService {
     const extraDispatches = missingDispatchIds.length
       ? await this.ds.getRepository(PackageDispatch).find({ where: { id: In(missingDispatchIds) }, relations: ['drivers', 'vehicle'] })
       : [];
+
+    const closureByDispatch = await this.loadClosures([
+      ...dispatchRows.map((h) => h.dispatch?.id).filter(Boolean),
+      ...extraDispatches.map((d) => d.id),
+    ] as string[]);
 
     const userIds = new Set<string>();
     [...shipments, ...charges].forEach((r) => r.createdById && userIds.add(r.createdById));
@@ -184,6 +200,8 @@ export class PackageDossierService {
       const events: InternalEvent[] = [];
       events.push({
         kind: 'registro',
+        by: { label: 'Dio de alta', name: userName(r.createdById) },
+        info: joinInfo(isCharge ? `Carga ${charge?.consNumber ?? ''}`.trim() : cons?.consNumber && `Consolidado ${cons.consNumber}`),
         date: iso(r.createdAt),
         title: 'Registro en el sistema',
         detail: [
@@ -197,6 +215,8 @@ export class PackageDossierService {
       if (r.unloading) {
         events.push({
           kind: 'desembarque',
+          by: { label: 'Desembarcó', name: userLabel(r.unloading.createdBy) },
+          info: joinInfo(r.unloading.subsidiary?.name, `Folio ${r.unloading.trackingNumber}`),
           date: iso(r.unloading.date ?? r.unloading.createdAt),
           title: 'Desembarque',
           detail: [`Folio ${r.unloading.trackingNumber}`, userLabel(r.unloading.createdBy)].filter(Boolean).join(' · '),
@@ -215,19 +235,21 @@ export class PackageDossierService {
         const driver = d.drivers?.map((x) => x.name).filter(Boolean).join(', ');
         const vehicle = d.vehicle ? d.vehicle.name || d.vehicle.code || d.vehicle.plateNumber : null;
         const isLive = r.packageDispatch?.id === d.id;
+        // El cierre real, no `d.closedAt`: la BD llena esa fecha al CREAR la salida.
+        const closure = closureByDispatch.get(d.id);
         let tag: string | null = null;
         let tone: InternalEvent['tone'] = 'info';
         if (h?.closureStatus) {
           tag = `Cierre: ${CLOSURE_LABELS[h.closureStatus] ?? h.closureStatus.replace(/_/g, ' ')}${h.closureExceptionCode ? ` (${/^\d+$/.test(h.closureExceptionCode) ? 'DEX' : ''}${h.closureExceptionCode})` : ''}`;
           tone = h.closureStatus === 'entregado' ? 'success' : 'warning';
-        } else if (d.status === DispatchStatus.COMPLETADA || d.closedAt) {
+        } else if (d.status === DispatchStatus.COMPLETADA || closure) {
           tag = 'Ruta cerrada';
           tone = 'neutral';
         } else if (d.status === DispatchStatus.CANCELADA) {
           tag = 'Salida cancelada';
           tone = 'danger';
         } else {
-          tag = isLive ? 'En ruta · sin cerrar' : 'Se movió a otra salida';
+          tag = !isLive ? 'Se movió a otra salida' : r.status === ShipmentStatusType.EN_RUTA ? 'En ruta · sin cerrar' : 'Ruta sin cerrar';
         }
         if (d.active === false) {
           tag = 'Salida eliminada';
@@ -235,6 +257,8 @@ export class PackageDossierService {
         }
         events.push({
           kind: 'salida_ruta',
+          by: { label: 'Chofer', name: driver || null },
+          info: joinInfo(vehicle && `Unidad ${vehicle}`, `Folio ${d.trackingNumber}`, `Capturó ${userName(d.createdById) ?? 'sin registro'}`),
           // d.createdAt (datetime) y no h.addedAt (timestamp): el timestamp se desfasa 7 h
           // cuando el servidor MySQL no está en UTC.
           date: iso(d.createdAt ?? h?.addedAt),
@@ -247,6 +271,55 @@ export class PackageDossierService {
           ].filter(Boolean).join(' · '),
           tag,
           tone,
+        });
+        if (closure) {
+          events.push({
+            kind: 'cierre',
+            by: { label: 'Cerró', name: userLabel(closure.createdBy) },
+            info: `Folio ${d.trackingNumber}`,
+            date: iso(closure.createdAt ?? closure.closeDate),
+            title: 'Cierre de ruta',
+            detail: joinInfo(`Folio ${d.trackingNumber}`, userLabel(closure.createdBy)),
+            tag: null,
+            tone: 'neutral',
+          });
+        }
+      }
+
+      for (const t of reroutes.filter((x) => (isCharge ? x.chargeShipmentId : x.shipmentId) === r.id)) {
+        const route = `${t.origin?.name ?? 'Sin sucursal'} a ${t.destination?.name ?? 'sin sucursal'}`;
+        events.push({
+          kind: 'traspaso',
+          by: { label: 'Registró', name: userLabel(t.createdBy) },
+          info: joinInfo(route, t.reason),
+          date: iso(t.date ?? t.createdAt),
+          title: 'Traspaso de sucursal',
+          detail: joinInfo(route, t.reason, userLabel(t.createdBy)),
+          tag: null,
+          tone: 'info',
+        });
+      }
+
+      // Transferencias entre bodegas: la guía solo guarda la nota; el responsable está en la salida de bodega.
+      for (const s of (r.statusHistory ?? []).filter((x) => TRANSFER_NOTE.test(x.notes ?? '') && x.timestamp)) {
+        const o = findTransferOutbound(outbounds, r.id, new Date(s.timestamp));
+        const driver = o?.drivers?.map((x) => x.name).filter(Boolean).join(', ') || null;
+        const vehicle = o?.vehicle ? o.vehicle.name || o.vehicle.code || o.vehicle.plateNumber : null;
+        const info = joinInfo(
+          o?.warehouse?.name && `Desde ${o.warehouse.name}`,
+          vehicle && `Unidad ${vehicle}`,
+          o?.trackingNumber && `Folio ${o.trackingNumber}`,
+          o && `Capturó ${userLabel(o.createdBy) ?? 'sin registro'}`,
+        );
+        events.push({
+          kind: 'traspaso',
+          by: { label: 'Chofer', name: driver },
+          info,
+          date: iso(s.timestamp),
+          title: 'Transferencia entre bodegas',
+          detail: joinInfo(driver, info),
+          tag: o?.rolledBack ? 'Se revirtió' : null,
+          tone: o?.rolledBack ? 'warning' : 'info',
         });
       }
 
@@ -272,6 +345,8 @@ export class PackageDossierService {
       for (const inv of inventories.filter((x) => (isCharge ? x.chargeShipments : x.shipments)?.some((s) => s.id === r.id))) {
         events.push({
           kind: 'inventario',
+          by: { label: 'Inventarió', name: userLabel(inv.createdBy) },
+          info: joinInfo(inv.subsidiary?.name, `Folio ${inv.trackingNumber}`),
           date: iso(inv.inventoryDate ?? inv.createdAt),
           title: INVENTORY_LABELS[inv.type ?? ''] ?? 'Inventario',
           detail: [`Folio ${inv.trackingNumber}`, inv.subsidiary?.name, userLabel(inv.createdBy)].filter(Boolean).join(' · '),
@@ -289,6 +364,8 @@ export class PackageDossierService {
       for (const d of myDevolutions) {
         events.push({
           kind: 'devolucion',
+          by: { label: 'Registró', name: userName(d.createdById) },
+          info: joinInfo(d.subsidiary?.name, `Motivo ${d.reason}`),
           date: iso(d.date ?? d.createdAt),
           title: `Devolución a ${r.shipmentType === 'dhl' ? 'DHL' : 'FedEx'}`,
           detail: [`Motivo ${d.reason}`, d.subsidiary?.name, userName(d.createdById)].filter(Boolean).join(' · '),
@@ -380,7 +457,34 @@ export class PackageDossierService {
       .leftJoin('h.shipment', 's')
       .leftJoin('h.chargeShipment', 'cs')
       .addSelect(['s.id', 'cs.id'])
-      .where('s.id IN (:...sids) OR cs.id IN (:...cids)', { sids: orSentinel(shipmentIds), cids: orSentinel(chargeShipmentIds) })
+      // Por la FK de `h` (indexada): filtrar por s.id/cs.id obliga a MySQL a leer toda la tabla.
+      .where('h.shipment IN (:...sids) OR h.chargeShipment IN (:...cids)', { sids: orSentinel(shipmentIds), cids: orSentinel(chargeShipmentIds) })
+      .getMany();
+  }
+
+  private async loadClosures(dispatchIds: string[]): Promise<Map<string, RouteClosure>> {
+    const ids = [...new Set(dispatchIds)];
+    if (!ids.length) return new Map();
+    const rows = await this.ds
+      .getRepository(RouteClosure)
+      .createQueryBuilder('rc')
+      .leftJoin('rc.packageDispatch', 'd')
+      .leftJoinAndSelect('rc.createdBy', 'u')
+      .addSelect('d.id')
+      .where('d.id IN (:...ids)', { ids })
+      .getMany();
+    return new Map(rows.map((c) => [c.packageDispatch.id, c]));
+  }
+
+  private loadReroutes(shipmentIds: string[], chargeShipmentIds: string[]): Promise<PackageTransfer[]> {
+    return this.ds
+      .getRepository(PackageTransfer)
+      .createQueryBuilder('t')
+      .leftJoinAndSelect('t.origin', 'o')
+      .leftJoinAndSelect('t.destination', 'de')
+      .leftJoinAndSelect('t.createdBy', 'u')
+      .where('t.shipmentId IN (:...sids)', { sids: orSentinel(shipmentIds) })
+      .orWhere('t.chargeShipmentId IN (:...cids)', { cids: orSentinel(chargeShipmentIds) })
       .getMany();
   }
 
@@ -397,7 +501,19 @@ export class PackageDossierService {
       .getMany();
   }
 
-  private loadInventories(shipmentIds: string[], chargeShipmentIds: string[]): Promise<Inventory[]> {
+  private async loadInventories(shipmentIds: string[], chargeShipmentIds: string[]): Promise<Inventory[]> {
+    // Primero los inventarios de estas guías (tablas puente, por índice) y luego su detalle.
+    const ph = (ids: string[]) => ids.map(() => '?').join(',');
+    const [a, b]: { id: string }[][] = await Promise.all([
+      shipmentIds.length
+        ? this.ds.query(`SELECT inventoryId AS id FROM inventory_shipment WHERE shipmentId IN (${ph(shipmentIds)})`, shipmentIds)
+        : [],
+      chargeShipmentIds.length
+        ? this.ds.query(`SELECT inventoryId AS id FROM inventory_charge_shipments WHERE chargeShipmentId IN (${ph(chargeShipmentIds)})`, chargeShipmentIds)
+        : [],
+    ]);
+    const inventoryIds = [...new Set([...a, ...b].map((r) => r.id))];
+    if (!inventoryIds.length) return [];
     return this.ds
       .getRepository(Inventory)
       .createQueryBuilder('inv')
@@ -407,7 +523,7 @@ export class PackageDossierService {
       .leftJoin('inv.shipments', 's', 's.id IN (:...sids)', { sids: orSentinel(shipmentIds) })
       .leftJoin('inv.chargeShipments', 'cs', 'cs.id IN (:...cids)', { cids: orSentinel(chargeShipmentIds) })
       .addSelect(['s.id', 'cs.id'])
-      .where('s.id IS NOT NULL OR cs.id IS NOT NULL')
+      .where('inv.id IN (:...inventoryIds)', { inventoryIds })
       .getMany();
   }
 
