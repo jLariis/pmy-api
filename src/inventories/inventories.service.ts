@@ -89,7 +89,7 @@ export class InventoriesService {
 
 
   async create(createInventoryDto: CreateInventoryDto, userId?: string) {
-    const { inventoryDate, shipments = [], chargeShipments = [], subsidiary } = createInventoryDto;
+    const { shipments = [], chargeShipments = [], subsidiary } = createInventoryDto;
     // El front mandaba `inventoryType` y aquí se esperaba `type`: todo quedaba "Inicial".
     const requestedType = createInventoryDto.type ?? createInventoryDto.inventoryType;
     const type = Object.values(InventoryType).includes(requestedType as InventoryType)
@@ -104,6 +104,11 @@ export class InventoriesService {
       }));
 
     if (!subsidiary?.id) throw new BadRequestException('Selecciona una sucursal para guardar el inventario.');
+
+    // La fecha llega como texto ISO (JSON). Se convierte aquí porque MySQL rechaza ese texto en SQL
+    // directo ("Incorrect datetime value") y se cancelaba el inventario completo.
+    const inventoryDate = createInventoryDto.inventoryDate ? new Date(createInventoryDto.inventoryDate) : new Date();
+    if (isNaN(inventoryDate.getTime())) throw new BadRequestException('La fecha del inventario no es válida.');
 
     const queryRunner = this.dataSource.createQueryRunner();
     await queryRunner.connect();
@@ -135,7 +140,7 @@ export class InventoriesService {
       // 2. Crear y Guardar el Inventario
       // Esto guardará automáticamente las relaciones en las tablas pivote
       const newInventory = queryRunner.manager.create(Inventory, {
-        inventoryDate: inventoryDate || new Date(),
+        inventoryDate,
         shipments: shipmentsToSave,
         chargeShipments: chargeShipmentsToSave,
         subsidiary: subsidiaryObj,
