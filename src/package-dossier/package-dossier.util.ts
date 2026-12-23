@@ -1,3 +1,5 @@
+import { carrierNoteEs } from './carrier-note.util';
+
 /**
  * Piezas puras del expediente de una guía (búsqueda interna). Sin BD para poder probarlas.
  */
@@ -26,6 +28,7 @@ const INTERNAL_NOTE_PATTERNS: RegExp[] = [
   /^cambio de tipo/i,
   /^entrega sin efecto/i,
   /^devoluci[oó]n registrada/i,
+  /^traspaso por enrutamiento/i,
 ];
 
 export function isInternalStatusNote(notes?: string | null): boolean {
@@ -63,7 +66,7 @@ export function buildCarrierEvents(rows: RawStatusRow[]): CarrierEvent[] {
       date: toIso(r.timestamp ?? r.createdAt),
       status: r.status,
       code: r.exceptionCode?.trim() || null,
-      description: r.notes?.trim() || null,
+      description: carrierNoteEs(r.notes, r.exceptionCode),
     }))
     .sort((a, b) => (b.date ?? '').localeCompare(a.date ?? ''));
 }
@@ -72,19 +75,22 @@ export type InternalEventKind =
   | 'registro'
   | 'desembarque'
   | 'salida_ruta'
-  | 'ingreso'
   | 'inventario'
-  | 'devolucion';
+  | 'devolucion'
+  | 'traspaso'
+  | 'cierre';
 
 export interface InternalEvent {
   kind: InternalEventKind;
+  /** Quién hizo el movimiento; `name` null = no quedó registrado. */
+  by?: { label: string; name: string | null };
+  /** Datos del movimiento sin el responsable (sucursal, unidad, folio…), para mostrarlos aparte. */
+  info?: string | null;
   /** Instante para ordenar (y mostrar con hora). */
   date: string | null;
-  /** Si viene, el evento es de día (ingresos): se muestra solo este día 'YYYY-MM-DD'. */
-  day?: string | null;
   title: string;
   detail: string | null;
-  /** Etiqueta corta del resultado (cierre de ruta, ingreso anulado, devolución deshecha…). */
+  /** Etiqueta corta del resultado (cierre de ruta, devolución deshecha…). */
   tag: string | null;
   tone: 'neutral' | 'info' | 'success' | 'warning' | 'danger';
 }

@@ -112,4 +112,5 @@ export const RBAC_PERMISSIONS: RbacPermissionDef[] = [
   { code: 'reportes.rutas', name: 'Reporte: Rutas del día pasado (LD)', groupName: 'Reportes', roles: ['admin', 'subadmin', 'superadmin', 'user'] },
   { code: 'reportes.bodega', name: 'Reporte: Inventario sin movimiento (LD)', groupName: 'Reportes', roles: ['admin', 'subadmin', 'superadmin', 'user'] },
   { code: 'reportes.sin44', name: 'Reporte: Sin código 44 (por sucursal/zona)', groupName: 'Reportes', roles: ['admin', 'subadmin', 'superadmin', 'user'] },
+  { code: 'reportes.estatusguias', name: 'Reporte: Estatus de guías', groupName: 'Reportes', roles: ['admin', 'subadmin', 'superadmin', 'user'] },
 ];
